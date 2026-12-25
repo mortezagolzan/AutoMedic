@@ -71,6 +71,7 @@ jobs:
           npm run build
           docker build -f infra/api.Dockerfile -t "automedic-api:$RELEASE" .
           docker build -f infra/web.Dockerfile -t "automedic-web:$RELEASE" .
+          docker run --rm --network none -e PUBLIC_ORIGIN=https://chat.example.org "automedic-web:$RELEASE" caddy validate --config /etc/caddy/Caddyfile
       - name: Prepare offline bundle and exercise startup
         working-directory: infra
         run: |

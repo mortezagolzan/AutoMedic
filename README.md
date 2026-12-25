@@ -15,20 +15,20 @@ React + TypeScript → POST /v1/chat → Python coordinator (FastAPI + LangGraph
                                         ↓ A2A 1.0 JSON-RPC
                                     Diagnosis service
                                         ↓ Streamable HTTP MCP
-                                    Knowledge service → SQLite FTS5 or Cloudflare D1
+                                    Knowledge service → SQLite FTS5
 ```
 
 - The coordinator checks safety before delegation on every turn. An urgent braking report interrupts routine requests. The English rules have limited coverage and require professional review before wider use.
 - The [A2A client](services/a2a.py) validates a pinned Agent Card and calls SendMessage, GetTask or CancelTask over HTTP. An engine clarification resumes the same task and context. A terminal finding carries source IDs.
 - [Diagnosis](services/diagnosis.py) uses the Python MCP SDK 1.30.0 with revision 2025-11-25. It initializes a session, discovers tools and calls only `search_technical_bulletins` on the private [Knowledge server](services/knowledge.py) at `/mcp`. A missing binding or rejected source returns an unavailable response.
-- Three separate Python processes communicate over loopback with per-run service credentials. Session and task state live in separate in-memory databases with a 30-minute expiry. The browser holds the session bearer in memory. Reset clears the coordinator session.
-- The Python services use ordinary HTTP. Cloudflare Worker deployment, Worker binding isolation and CPU limits remain unverified. No production deployment, model inference, parts pricing, 3D scenes, bookings or external outreach is enabled.
+- Three Python services use private HTTP networks in Compose or loopback in the optional development runner. Each pair uses its own credential. Session and task state live in separate in-memory databases with a 30-minute expiry. The browser holds the session bearer in memory. Reset clears the coordinator session.
+- The [Oracle ARM64 deployment](infra/README.md) runs Caddy, the React build, all three services and the evidence volume on one VM. Only Caddy publishes ports. No production deployment, model inference, parts pricing, 3D scenes, bookings or external outreach is enabled.
 
 ## Review in GitHub Actions
 
-Open [M1 runs](https://github.com/mortezagolzan/AutoMedic/actions/workflows/m1.yml). Pull requests and pushes to main run the workflow. Once the workflow is on the default branch, **Run workflow** also starts a manual check. The standard Linux runner installs pinned Python dependencies and uses `npm ci`, then checks formatting, types, web build, Python tests and desktop/mobile Playwright flows. No Cloudflare or model credentials are needed.
+Open [M1 runs](https://github.com/mortezagolzan/AutoMedic/actions/workflows/m1.yml). Pull requests and pushes to main run the workflow. Once the workflow is on the default branch, **Run workflow** also starts a manual check. The standard Linux runner installs pinned Python dependencies and uses `npm ci`, then checks formatting, types, web build, Python tests and desktop/mobile Playwright flows. The native ARM64 runner builds the container images, recreates the stack, checks the private routes and database, and repeats the browser tests through Caddy. Neither runner needs cloud credentials.
 
-Download **m1-review** within three days for two screenshots and redacted traces. A01 records discovery, MCP initialization, tool discovery, the tool result and the completed A2A response. A04 should contain only the safety event. A05 should show a failed task. The checks use the [SQLite migration](data/knowledge.sql) and the same parameterized query as the optional D1 connection.
+Download **m1-review** within three days for two screenshots and redacted traces. A01 records discovery, MCP initialization, tool discovery, the tool result and the completed A2A response. A04 should contain only the safety event. A05 should show a failed task. Each acceptance case runs against both an in-memory fixture and a read-only database built from the [SQLite migration](data/knowledge.sql). The separate **automedic-linux-arm64** artifact contains the prebuilt VM bundle.
 
 | Case | Required outcome                                             |
 | ---- | ------------------------------------------------------------ |
@@ -54,10 +54,11 @@ npm start
 
 Open [the local chat](http://127.0.0.1:4173/AutoMedic/). The web server uses port 4173 and the APIs use 8790–8792. Stop with Ctrl+C. To check everything with the fixture, stop the demo first, install Chromium with `npx playwright install chromium --only-shell` and run `npm run check`.
 
-The default demo uses the fixture. To use an existing D1 database seeded once with `data/knowledge.sql`, set `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_D1_DATABASE_ID` and a short-lived, account-scoped D1 Read token in `CLOUDFLARE_API_TOKEN` in an ignored root `.env` file. Restart the demo and check that it reports `Evidence source: d1`. Only Knowledge uses these credentials. D1 receives normalized vehicle fields and the code. Failed D1 requests do not fall back to the fixture. Keep all credentials out of the browser bundle and Git.
+The default demo uses the in-memory fixture. To open a verified file instead, run the following once with a new filename, then use the second command for later starts.
 
-## Optional staging D1 read check
+```sh
+.venv/bin/python -m services.storage knowledge.sqlite
+EVIDENCE_DB=knowledge.sqlite npm start
+```
 
-The manual **M1 staging D1 read check** workflow runs only on main. Configure the three Cloudflare values above as secrets in a protected `staging` environment with required review before dispatching it. It runs the Python services on the runner, checks A01 and A03 against the configured D1 database and verifies the D1 success events. Missing credentials block this check. No database writes or deployments are performed. This check cannot measure a deployed Worker's CPU or prove private Worker binding isolation.
-
-For the same two read-only checks from a configured local environment, run `M1_D1_SMOKE=1 .venv/bin/python -m pytest tests/test_acceptance.py -k 'A01 or A03'`.
+The application no longer reads Cloudflare credentials. Keep any old development tokens outside Git and out of the VM bundle.
