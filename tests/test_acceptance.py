@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+import os
 from pathlib import Path
 from uuid import uuid4
 
@@ -78,8 +79,12 @@ class Chat:
 def chat(tmp_path, request):
     trace = tmp_path / "trace.jsonl"
     case = request.node.name.split("_")[1]
-    with stack(test=True, missing=case == "A05", trace=trace) as services:
-        assert services["mode"] == "fixture"
+    remote = os.environ.get("M1_D1_SMOKE") == "1" and case in {"A01", "A03"}
+    mode = "d1" if remote else "fixture"
+    with stack(
+        test=True, missing=case == "A05", trace=trace, remote=remote
+    ) as services:
+        assert services["mode"] == mode
         with httpx.Client(
             base_url=services["url"], trust_env=False, timeout=10
         ) as client:
@@ -88,10 +93,11 @@ def chat(tmp_path, request):
     events = session.events()
     for event in events:
         assert event.keys() <= {"method", "status", "tool", "evidence", "resumed"}
-        assert event["method"] != "D1"
+    d1_events = [event for event in events if event["method"] == "D1"]
+    assert d1_events == ([{"method": "D1", "status": "ok"}] if remote else [])
     review = HERE.parent / "review"
     review.mkdir(exist_ok=True)
-    (review / f"{case}-fixture.json").write_text(json.dumps(events, indent=2) + "\n")
+    (review / f"{case}-{mode}.json").write_text(json.dumps(events, indent=2) + "\n")
 
 
 def assert_match(answer):
@@ -123,7 +129,7 @@ def assert_match(answer):
 def test_A01_conditional_bulletin_over_both_protocols(chat):
     assert_match(chat.send("A01"))
     events = chat.events()
-    assert [event["method"] for event in events] == [
+    assert [event["method"] for event in events if event["method"] != "D1"] == [
         "agent-card",
         "initialize",
         "notifications/initialized",

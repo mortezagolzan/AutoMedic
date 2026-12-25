@@ -55,3 +55,9 @@ npm start
 Open [the local chat](http://127.0.0.1:4173/AutoMedic/). The web server uses port 4173 and the APIs use 8790–8792. Stop with Ctrl+C. To check everything with the fixture, stop the demo first, install Chromium with `npx playwright install chromium --only-shell` and run `npm run check`.
 
 The default demo uses the fixture. To use an existing D1 database seeded once with `data/knowledge.sql`, set `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_D1_DATABASE_ID` and a short-lived, account-scoped D1 Read token in `CLOUDFLARE_API_TOKEN` in an ignored root `.env` file. Restart the demo and check that it reports `Evidence source: d1`. Only Knowledge uses these credentials. D1 receives normalized vehicle fields and the code. Failed D1 requests do not fall back to the fixture. Keep all credentials out of the browser bundle and Git.
+
+## Optional staging D1 read check
+
+The manual **M1 staging D1 read check** workflow runs only on main. Configure the three Cloudflare values above as secrets in a protected `staging` environment with required review before dispatching it. It runs the Python services on the runner, checks A01 and A03 against the configured D1 database and verifies the D1 success events. Missing credentials block this check. No database writes or deployments are performed. This check cannot measure a deployed Worker's CPU or prove private Worker binding isolation.
+
+For the same two read-only checks from a configured local environment, run `M1_D1_SMOKE=1 .venv/bin/python -m pytest tests/test_acceptance.py -k 'A01 or A03'`.
