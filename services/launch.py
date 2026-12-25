@@ -9,8 +9,6 @@ import time
 from contextlib import contextmanager
 from secrets import token_urlsafe
 
-from dotenv import dotenv_values
-
 from services.common import ROOT
 
 
@@ -21,7 +19,7 @@ def port():
 
 
 @contextmanager
-def stack(*, test=False, fixed=False, missing=False, trace=None, remote=False):
+def stack(*, test=False, fixed=False, missing=False, trace=None, evidence_db=None):
     ports = [port() for _ in range(3)] if test and not fixed else [8790, 8791, 8792]
     public, diagnosis, knowledge = [f"http://127.0.0.1:{p}" for p in ports]
     dkey, kkey = token_urlsafe(32), token_urlsafe(32)
@@ -33,22 +31,10 @@ def stack(*, test=False, fixed=False, missing=False, trace=None, remote=False):
     base.update(LANGSMITH_TRACING="false", LANGCHAIN_TRACING_V2="false")
     if trace:
         base["M1_TEST_TRACE"] = str(trace)
-    values = (
-        {} if test and not remote else {**dotenv_values(ROOT / ".env"), **os.environ}
-    )
-    d1 = {
-        key: values.get(key) or ""
-        for key in (
-            "CLOUDFLARE_ACCOUNT_ID",
-            "CLOUDFLARE_D1_DATABASE_ID",
-            "CLOUDFLARE_API_TOKEN",
-        )
-    }
-    mode = "d1" if remote or d1["CLOUDFLARE_API_TOKEN"] else "fixture"
-    if mode == "d1" and not all(d1.values()):
-        raise RuntimeError("D1 settings are incomplete")
+    mode = "sqlite" if evidence_db is not None else "fixture"
+    storage = {"EVIDENCE_DB": str(evidence_db)} if evidence_db is not None else {}
     workers = [
-        ("knowledge", ports[2], dict(KNOWLEDGE_KEY=kkey, EVIDENCE_MODE=mode, **d1)),
+        ("knowledge", ports[2], dict(KNOWLEDGE_KEY=kkey, **storage)),
         (
             "diagnosis",
             ports[1],
@@ -121,7 +107,9 @@ def stack(*, test=False, fixed=False, missing=False, trace=None, remote=False):
 def main():
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
     test = "--preview" in sys.argv
-    with stack(test=test, fixed=True) as config:
+    with stack(
+        test=test, fixed=True, evidence_db=None if test else os.getenv("EVIDENCE_DB")
+    ) as config:
         print("Evidence source:", config["mode"], flush=True)
         env = {k: v for k, v in os.environ.items() if not k.startswith("CLOUDFLARE_")}
         env["VITE_API_BASE_URL"] = config["url"]

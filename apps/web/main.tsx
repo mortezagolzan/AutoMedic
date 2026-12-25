@@ -6,7 +6,8 @@ import "./style.css";
 
 const example =
   "I’m parked. My 2017 Hyundai Elantra 2.0 L shakes at idle. Steady light, P0302.";
-const api = import.meta.env.VITE_API_BASE_URL?.replace(/\/$/, "");
+const base = import.meta.env.VITE_API_BASE_URL;
+const api = base === "/" ? window.location.origin : base?.replace(/\/$/, "");
 type Entry = { question: string; reply?: Answer };
 function Chat() {
   const token = useRef("");

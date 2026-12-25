@@ -2,7 +2,6 @@
 
 import hashlib
 import json
-import os
 from pathlib import Path
 from uuid import uuid4
 
@@ -11,6 +10,7 @@ import pytest
 
 from services.common import Answer
 from services.launch import stack
+from services.storage import build
 
 HERE = Path(__file__).parent
 CASES = {case["id"]: case for case in json.loads((HERE / "cases.json").read_text())}
@@ -75,14 +75,17 @@ class Chat:
         return [json.loads(line) for line in self.trace.read_text().splitlines()]
 
 
-@pytest.fixture
+@pytest.fixture(params=["fixture", "sqlite"])
 def chat(tmp_path, request):
     trace = tmp_path / "trace.jsonl"
-    case = request.node.name.split("_")[1]
-    remote = os.environ.get("M1_D1_SMOKE") == "1" and case in {"A01", "A03"}
-    mode = "d1" if remote else "fixture"
+    case = request.node.originalname.split("_")[1]
+    mode = request.param
+    evidence_db = None
+    if mode == "sqlite":
+        evidence_db = tmp_path / "evidence.sqlite"
+        build(evidence_db)
     with stack(
-        test=True, missing=case == "A05", trace=trace, remote=remote
+        test=True, missing=case == "A05", trace=trace, evidence_db=evidence_db
     ) as services:
         assert services["mode"] == mode
         with httpx.Client(
@@ -93,8 +96,6 @@ def chat(tmp_path, request):
     events = session.events()
     for event in events:
         assert event.keys() <= {"method", "status", "tool", "evidence", "resumed"}
-    d1_events = [event for event in events if event["method"] == "D1"]
-    assert d1_events == ([{"method": "D1", "status": "ok"}] if remote else [])
     review = HERE.parent / "review"
     review.mkdir(exist_ok=True)
     (review / f"{case}-{mode}.json").write_text(json.dumps(events, indent=2) + "\n")
@@ -129,7 +130,7 @@ def assert_match(answer):
 def test_A01_conditional_bulletin_over_both_protocols(chat):
     assert_match(chat.send("A01"))
     events = chat.events()
-    assert [event["method"] for event in events if event["method"] != "D1"] == [
+    assert [event["method"] for event in events] == [
         "agent-card",
         "initialize",
         "notifications/initialized",

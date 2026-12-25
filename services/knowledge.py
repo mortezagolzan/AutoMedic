@@ -3,13 +3,21 @@
 import json
 
 from mcp.server.fastmcp import FastMCP
+from mcp.server.transport_security import TransportSecuritySettings
 from starlette.requests import Request
 from starlette.responses import JSONResponse
 
 from services.common import REVISION, TOOL, Query, Results, authorized, trace
 from services.evidence import search
 
-server = FastMCP("Knowledge", stateless_http=True, json_response=True)
+server = FastMCP(
+    "Knowledge",
+    stateless_http=True,
+    json_response=True,
+    transport_security=TransportSecuritySettings(
+        allowed_hosts=["127.0.0.1:*", "knowledge:8792"],
+    ),
+)
 
 
 @server.tool(name=TOOL)

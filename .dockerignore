@@ -1,0 +1,13 @@
+**
+!requirements.txt
+!services/
+!services/*.py
+!data/
+!data/*.sql
+!data/bulletin.json
+!infra/
+!infra/Caddyfile
+!apps/
+!apps/web/
+!apps/web/dist/
+!apps/web/dist/**

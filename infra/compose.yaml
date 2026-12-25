@@ -1,0 +1,110 @@
+name: automedic
+x-service: &service
+  restart: unless-stopped
+  security_opt: [no-new-privileges:true]
+  logging:
+    driver: local
+    options:
+      max-size: "5m"
+      max-file: "2"
+x-python: &python
+  <<: *service
+  image: "automedic-api:${RELEASE:?Set release}"
+  read_only: true
+  tmpfs: ["/tmp:size=32m,noexec,nosuid"]
+  cap_drop: [ALL]
+  mem_limit: 1g
+x-health: &health
+  interval: 5s
+  timeout: 3s
+  retries: 12
+  start_period: 10s
+
+services:
+  knowledge:
+    <<: *python
+    command: ["services.knowledge:app", "--port", "8792"]
+    networks: [mcp]
+    volumes: ["evidence-v1:/evidence:ro"]
+    environment:
+      EVIDENCE_DB: /evidence/knowledge.sqlite
+      KNOWLEDGE_KEY: ${KNOWLEDGE_KEY:?Set knowledge key}
+    healthcheck:
+      <<: *health
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import socket; socket.create_connection(('127.0.0.1',8792),2).close()",
+        ]
+
+  diagnosis:
+    <<: *python
+    command: ["services.diagnosis:app", "--port", "8791"]
+    networks: [a2a, mcp]
+    depends_on:
+      knowledge:
+        condition: service_healthy
+    environment:
+      DIAGNOSIS_URL: http://diagnosis:8791
+      DIAGNOSIS_KEY: ${DIAGNOSIS_KEY:?Set diagnosis key}
+      KNOWLEDGE_URL: http://knowledge:8792
+      KNOWLEDGE_KEY: ${KNOWLEDGE_KEY:?Set knowledge key}
+    healthcheck:
+      <<: *health
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import socket; socket.create_connection(('127.0.0.1',8791),2).close()",
+        ]
+
+  coordinator:
+    <<: *python
+    command: ["services.coordinator:app", "--port", "8790"]
+    networks: [api, a2a]
+    depends_on:
+      diagnosis:
+        condition: service_healthy
+    environment:
+      PUBLIC_ORIGIN: ${PUBLIC_ORIGIN:?Set origin}
+      DIAGNOSIS_URL: http://diagnosis:8791
+      DIAGNOSIS_KEY: ${DIAGNOSIS_KEY:?Set diagnosis key}
+    healthcheck:
+      <<: *health
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8790/health', timeout=2)",
+        ]
+
+  web:
+    <<: *service
+    image: "automedic-web:${RELEASE:?Set release}"
+    networks: [edge, api]
+    depends_on:
+      coordinator:
+        condition: service_healthy
+    environment:
+      PUBLIC_ORIGIN: ${PUBLIC_ORIGIN:?Set origin}
+    ports:
+      - "${HTTP_MAPPING:-80:80}"
+      - "${HTTPS_MAPPING:-443:443}"
+    volumes:
+      - caddy-data:/data
+      - caddy-config:/config
+
+networks:
+  edge: {}
+  api: { internal: true }
+  a2a: { internal: true }
+  mcp: { internal: true }
+
+volumes:
+  evidence-v1: {}
+  caddy-data: {}
+  caddy-config: {}

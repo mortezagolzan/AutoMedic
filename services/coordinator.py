@@ -2,6 +2,7 @@
 
 import asyncio
 import hashlib
+import os
 import re
 import secrets
 import time
@@ -45,7 +46,7 @@ async def lifespan(app):
 
 
 app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
-origins = ["https://mortezagolzan.github.io", "http://127.0.0.1:4173"]
+origins = [os.getenv("PUBLIC_ORIGIN", "http://127.0.0.1:4173")]
 app.add_middleware(
     CORSMiddleware,
     allow_origins=origins,
