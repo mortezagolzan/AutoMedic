@@ -1,40 +1,50 @@
-name: Prepare M1
+name: M1
 on:
+  pull_request:
   push:
-    branches: [feature/m1-chat]
-    paths: [.github/workflows/m1.yml]
+    branches: [main]
+  workflow_dispatch:
 permissions:
-  contents: write
+  contents: read
+concurrency:
+  group: m1-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
-  prepare:
-    if: github.repository == 'mortezagolzan/AutoMedic' && github.actor == 'mortezagolzan'
+  check:
     runs-on: ubuntu-24.04
-    timeout-minutes: 6
+    timeout-minutes: 12
+    env:
+      VITE_API_BASE_URL: http://127.0.0.1:8790
     steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
-          node-version: 22.22.0
-      - name: Restore reviewed files from the repository's Git tree
-        env:
-          GH_TOKEN: ${{ github.token }}
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: "3.11.14"
+      - name: Install Python dependencies
         run: |
-          set -euo pipefail
-          api="repos/$GITHUB_REPOSITORY/git"
-          gh api "$api/trees/8dbcc005685428e6c09cb98566c31d994cc558aa?recursive=1" --jq '.tree[] | select(.type=="blob") | [.path,.sha] | @tsv' > "$RUNNER_TEMP/paths"
-          while read -r path sha; do
-            [[ "$path" =~ ^[a-zA-Z0-9._/-]+$ && "$path" != /* && "$path" != *..* && "$path" != .git/* && "$path" != .github/* ]]
-            mkdir -p "$(dirname "$path")"
-            gh api "$api/blobs/$sha" --jq .content | base64 -d > "$path"
-            test "$(git hash-object "$path")" = "$sha"
-          done < "$RUNNER_TEMP/paths"
-      - name: Resolve the initial lock and format the workspace
-        run: |
-          if [ ! -f package-lock.json ]; then npm install --package-lock-only --ignore-scripts --no-audit --no-fund; fi
-          npm ci --ignore-scripts --no-audit --no-fund
-          ./node_modules/.bin/prettier --write .
-          git config user.name 'github-actions[bot]'
-          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git add .
-          git commit -m 'Pin workspace dependencies and add M1 evidence and cases'
-          git push origin HEAD:feature/m1-chat
+          python -m venv .venv
+          .venv/bin/python -m pip install -r requirements.txt
+          .venv/bin/python -m pip check
+      - run: npm ci --no-audit --no-fund
+      - run: npm run format:check
+      - run: npm run typecheck
+      - run: npm run build
+      - name: Check protocols and acceptance cases A01–A06
+        run: npm test
+      - run: npx playwright install chromium --only-shell
+      - run: npm run e2e
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: m1-review
+          path: |
+            review/*-fixture.json
+            review/desktop.png
+            review/mobile.png
+          retention-days: 3

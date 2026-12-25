@@ -5,3 +5,9 @@ test-results/
 .wrangler/
 .env*
 .dev.vars*
+
+.venv/
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+*.sqlite*

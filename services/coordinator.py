@@ -1,0 +1,314 @@
+"""Public API. One worker owns the in-memory session registry in this demo."""
+
+import asyncio
+import hashlib
+import re
+import secrets
+import time
+from contextlib import asynccontextmanager
+from typing import TypedDict
+from uuid import UUID
+
+import httpx
+from fastapi import FastAPI, HTTPException, Request, Response
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+from langgraph.graph import END, START, StateGraph
+from pydantic import ValidationError
+
+from services.a2a import CompleteTask, Control, DiagnosisClient, send_message
+from services.common import TTL, Answer, Facts, Source, Text, Turn, database, trace, uid
+from services.policy import EMERGENCY, extract, urgent
+
+db = database("coordinator")
+agent = DiagnosisClient()
+
+
+def cleanup():
+    with db:
+        db.execute("DELETE FROM sessions WHERE expires<=?", (time.time(),))
+        db.execute("DELETE FROM budget_counters WHERE expires<=?", (time.time(),))
+
+
+@asynccontextmanager
+async def lifespan(app):
+    async def sweep():
+        while True:
+            await asyncio.sleep(60)
+            cleanup()
+
+    job = asyncio.create_task(sweep())
+    try:
+        yield
+    finally:
+        job.cancel()
+
+
+app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
+origins = ["https://mortezagolzan.github.io", "http://127.0.0.1:4173"]
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=origins,
+    allow_methods=["GET", "POST", "DELETE"],
+    allow_headers=["Content-Type", "Authorization"],
+)
+
+
+class State(TypedDict, total=False):
+    turn: Turn
+    owner: str
+    context: str
+    pending: str | None
+    facts: Facts
+    answer: Answer
+
+
+def safety(state: State):
+    turn = state["turn"]
+    if urgent(turn.text):
+        trace("safety", "urgent")
+        return {
+            "facts": Facts(),
+            "answer": Answer(
+                turnId=turn.turnId,
+                status="completed",
+                urgency="urgent",
+                blocks=[Text(text=EMERGENCY)],
+            ),
+        }
+
+    if re.search(
+        r"\b(price|prices|shop|booking|buy|cost|parts?)\b", turn.text, re.IGNORECASE
+    ) and not re.search(
+        r"shak|idle|misfir|P\d{4}|squeal|grind", turn.text, re.IGNORECASE
+    ):
+        return {
+            "answer": Answer(
+                turnId=turn.turnId,
+                status="unavailable",
+                blocks=[
+                    Text(
+                        text="This demo only checks one ignition bulletin. Prices, shops and appointments are unavailable."
+                    )
+                ],
+            )
+        }
+    return {"facts": extract(turn.text, state["facts"])}
+
+
+async def diagnose(state: State):
+    turn = state["turn"]
+    rpc = send_message(turn.turnId, state["context"], state["facts"], state["pending"])
+    try:
+        task = await agent.call(state["owner"], rpc)
+        if isinstance(task, CompleteTask):
+            f = task.artifacts[0].parts[0].data
+            blocks = [Text(text=c.description) for c in f.possibleCauses]
+            blocks.extend(Text(text=t) for t in f.unknowns)
+            blocks.append(Text(text="Ask a technician · " + f.mechanicQuestion))
+            blocks.extend(Source(source=s) for s in f.sources)
+            return {
+                "answer": Answer(
+                    turnId=turn.turnId,
+                    status="completed" if f.sources else "partial",
+                    blocks=blocks,
+                )
+            }
+        if task.status.state == "TASK_STATE_INPUT_REQUIRED":
+            return {
+                "answer": Answer(
+                    turnId=turn.turnId,
+                    status="needs_input",
+                    taskId=task.id,
+                    blocks=[
+                        Text(type="question", text=task.status.message.parts[0].text)
+                    ],
+                )
+            }
+    except (httpx.HTTPError, ValueError, TypeError, TimeoutError, KeyError):
+        trace("diagnosis", "unavailable")
+    return {
+        "answer": Answer(
+            turnId=turn.turnId,
+            status="unavailable",
+            blocks=[
+                Text(
+                    text="Source unavailable. Please try again later or ask a technician."
+                )
+            ],
+        )
+    }
+
+
+graph = StateGraph(State)
+graph.add_node("safety", safety)
+graph.add_node("diagnosis", diagnose)
+graph.add_edge(START, "safety")
+graph.add_conditional_edges(
+    "safety", lambda s: END if "answer" in s else "diagnosis", [END, "diagnosis"]
+)
+graph.add_edge("diagnosis", END)
+workflow = graph.compile()
+
+
+def digest(value):
+    return hashlib.sha256(value.encode()).hexdigest()
+
+
+def budget(key, maximum):
+    minute = int(time.time()) // 60
+    with db:
+        changed = db.execute(
+            "INSERT INTO budget_counters VALUES(?,1,?) ON CONFLICT(bucket) DO UPDATE SET used=used+1 WHERE used<?",
+            (f"{key}:{minute}", (minute + 1) * 60, maximum),
+        )
+    if not changed.rowcount:
+        raise HTTPException(429, "Retry next minute")
+
+
+@app.middleware("http")
+async def guard(request: Request, call_next):
+    if request.headers.get("origin") and request.headers["origin"] not in origins:
+        return Response(status_code=403)
+    cleanup()
+    try:
+        budget("global", 120)
+    except HTTPException:
+        return Response(status_code=429)
+    response = await call_next(request)
+    response.headers["Cache-Control"] = "no-store"
+    return response
+
+
+@app.get("/health")
+async def health():
+    return {"status": "ready"}
+
+
+@app.post("/v1/sessions", status_code=201)
+async def start():
+    budget("new", 30)
+    token = secrets.token_urlsafe(32)
+    with db:
+        db.execute(
+            "INSERT INTO sessions(owner,context,expires) VALUES(?,?,?)",
+            (digest(token), uid(), time.time() + TTL),
+        )
+    return {"token": token}
+
+
+def session(request):
+    header = request.headers.get("authorization", "")
+    owner = (
+        digest(header.removeprefix("Bearer ")) if header.startswith("Bearer ") else ""
+    )
+    row = db.execute(
+        "SELECT * FROM sessions WHERE owner=? AND expires>?", (owner, time.time())
+    ).fetchone()
+    if not row:
+        raise HTTPException(401, "Session expired")
+    return row
+
+
+@app.delete("/v1/session", status_code=204)
+async def reset(request: Request):
+    row = session(request)
+    with db:
+        db.execute("DELETE FROM sessions WHERE owner=?", (row["owner"],))
+
+
+@app.get("/v1/tasks/{task_id}")
+async def get_task(task_id: UUID, request: Request):
+    row = session(request)
+    budget(row["owner"], 12)
+    if row["pending"] != str(task_id):
+        raise HTTPException(404, "Task not found")
+    rpc = Control.model_validate(
+        {"id": uid(), "method": "GetTask", "jsonrpc": "2.0", "params": {"id": task_id}}
+    )
+    try:
+        result = await agent.call(row["owner"], rpc)
+    except (httpx.HTTPError, ValueError, TypeError, TimeoutError, KeyError):
+        raise HTTPException(503, "Task unavailable") from None
+    return {"status": result.status.state}
+
+
+@app.post("/v1/chat")
+async def chat(request: Request):
+    if request.headers.get("content-type", "").split(";")[0] != "application/json":
+        raise HTTPException(415)
+    body = bytearray()
+    async for chunk in request.stream():
+        if len(body) + len(chunk) > 8192:
+            raise HTTPException(413)
+        body.extend(chunk)
+    try:
+        turn = Turn.model_validate_json(body)
+    except ValidationError:
+        raise HTTPException(400, "Invalid message") from None
+    if not turn.text.strip():
+        raise HTTPException(400, "Empty message")
+    row = session(request)
+    owner = row["owner"]
+    budget(owner, 12)
+    key = str(turn.turnId)
+    fingerprint = digest(owner + turn.model_dump_json())
+    cached = db.execute(
+        "SELECT * FROM turns WHERE owner=? AND turn=?", (owner, key)
+    ).fetchone()
+    if cached:
+        if fingerprint != cached["digest"]:
+            raise HTTPException(409, "Turn already used")
+        return JSONResponse(
+            Answer.model_validate_json(cached["response"]).model_dump(
+                mode="json", exclude_none=True
+            )
+        )
+    if row["busy"] and row["lease"] > time.time():
+        if urgent(turn.text):
+            return Answer(
+                turnId=turn.turnId,
+                status="completed",
+                urgency="urgent",
+                blocks=[Text(text=EMERGENCY)],
+            ).model_dump(exclude_none=True)
+        raise HTTPException(409, "Turn in progress")
+    with db:
+        db.execute(
+            "UPDATE sessions SET busy=?,lease=? WHERE owner=?",
+            (key, time.time() + 15, owner),
+        )
+    try:
+        result = await workflow.ainvoke(
+            {
+                "turn": turn,
+                "owner": owner,
+                "context": row["context"],
+                "pending": row["pending"],
+                "facts": Facts.model_validate_json(row["facts"]),
+            }
+        )
+        answer = result["answer"]
+        with db:
+            changed = db.execute(
+                "UPDATE sessions SET facts=?,pending=?,expires=?,busy=NULL WHERE owner=? AND busy=?",
+                (
+                    result["facts"].model_dump_json(exclude_none=True),
+                    str(answer.taskId) if answer.taskId else None,
+                    time.time() + TTL,
+                    owner,
+                    key,
+                ),
+            )
+            if not changed.rowcount:
+                raise HTTPException(409, "Session changed")
+            db.execute(
+                "INSERT INTO turns VALUES(?,?,?,?)",
+                (owner, key, fingerprint, answer.model_dump_json()),
+            )
+        return answer.model_dump(mode="json", exclude_none=True)
+    finally:
+        with db:
+            db.execute(
+                "UPDATE sessions SET busy=NULL WHERE owner=? AND busy=?", (owner, key)
+            )
