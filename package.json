@@ -1,0 +1,38 @@
+{
+  "name": "automedic",
+  "private": true,
+  "type": "module",
+  "version": "0.1.0",
+  "workspaces": [
+    "apps/*",
+    "services/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "format:check": "prettier --check .",
+    "typecheck": "tsc --noEmit",
+    "build": "vite build apps/web --base=/AutoMedic/ && node ci/bundle.mjs",
+    "test": "vitest run tests --reporter=verbose",
+    "e2e": "playwright test"
+  },
+  "dependencies": {
+    "@langchain/core": "1.1.32",
+    "@langchain/langgraph": "1.2.5",
+    "@modelcontextprotocol/sdk": "1.29.0",
+    "react": "19.2.4",
+    "react-dom": "19.2.4",
+    "zod": "4.3.6"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.58.2",
+    "@types/node": "22.19.11",
+    "@types/react": "19.2.14",
+    "@types/react-dom": "19.2.3",
+    "esbuild": "0.27.3",
+    "miniflare": "4.20260317.0",
+    "prettier": "3.8.1",
+    "typescript": "5.9.3",
+    "vite": "7.3.2",
+    "vitest": "4.0.18"
+  }
+}

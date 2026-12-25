@@ -1,0 +1,5 @@
+package-lock.json
+dist
+review
+test-results
+.github
