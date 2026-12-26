@@ -7,6 +7,7 @@ from pathlib import Path
 from services.common import Evidence, Query, Recall, RecallQuery, RecallResults
 from services.storage import memory, open_evidence
 from services.store import Store
+from services.vehicles import vin_check
 
 path = os.environ.get("EVIDENCE_DB")
 db = (
@@ -55,6 +56,7 @@ async def recalls(vehicle: RecallQuery):
                 year=vehicle.year,
                 make=vehicle.make,
                 model=vehicle.model,
+                vinCheckUrl=vin_check(vehicle.make),
             )
             for r in json.loads(row["records"])
         ],

@@ -1,0 +1,207 @@
+[
+  {
+    "name": "Acura",
+    "vinCheckUrl": "https://www.acura.ca/en/recalls"
+  },
+  {
+    "name": "Alfa Romeo",
+    "vinCheckUrl": "https://www.mopar.com/en-ca/my-vehicle/recalls/search.html"
+  },
+  {
+    "name": "Aston Martin"
+  },
+  {
+    "name": "Audi",
+    "vinCheckUrl": "https://www.audi.ca/en/recalls/"
+  },
+  {
+    "name": "Bentley"
+  },
+  {
+    "name": "BMW",
+    "vinCheckUrl": "https://crm.bmw.ca/EN-CA/VEHICLERECALL"
+  },
+  {
+    "name": "Buick",
+    "vinCheckUrl": "https://www.buick.ca/en/ownercenter/recalls"
+  },
+  {
+    "name": "Cadillac",
+    "vinCheckUrl": "https://www.cadillaccanada.ca/en/ownercenter/recalls"
+  },
+  {
+    "name": "Chevrolet",
+    "vinCheckUrl": "https://www.chevrolet.ca/en/ownercenter/recalls",
+    "aliases": ["CHEVY"]
+  },
+  {
+    "name": "Chrysler",
+    "vinCheckUrl": "https://www.mopar.com/en-ca/my-vehicle/recalls/search.html"
+  },
+  {
+    "name": "Dodge",
+    "vinCheckUrl": "https://www.mopar.com/en-ca/my-vehicle/recalls/search.html"
+  },
+  {
+    "name": "Ferrari"
+  },
+  {
+    "name": "Fiat",
+    "vinCheckUrl": "https://www.mopar.com/en-ca/my-vehicle/recalls/search.html"
+  },
+  {
+    "name": "Fisker"
+  },
+  {
+    "name": "Ford",
+    "vinCheckUrl": "https://www.ford.ca/support/recalls/"
+  },
+  {
+    "name": "Genesis"
+  },
+  {
+    "name": "GMC",
+    "vinCheckUrl": "https://www.gmccanada.ca/en/ownercenter/recalls"
+  },
+  {
+    "name": "Honda",
+    "vinCheckUrl": "https://www.honda.ca/en/recalls"
+  },
+  {
+    "name": "Hummer",
+    "vinCheckUrl": "https://experience.gm.ca/en/ownercenter/recalls"
+  },
+  {
+    "name": "Hyundai",
+    "vinCheckUrl": "https://www.hyundaicanada.com/en/owners-section/recalls"
+  },
+  {
+    "name": "Infiniti",
+    "vinCheckUrl": "https://www.infiniti.ca/service/vin-recall.html"
+  },
+  {
+    "name": "Jaguar"
+  },
+  {
+    "name": "Jeep",
+    "vinCheckUrl": "https://www.mopar.com/en-ca/my-vehicle/recalls/search.html"
+  },
+  {
+    "name": "Kia",
+    "vinCheckUrl": "https://www.kia.ca/en/owners/recalls"
+  },
+  {
+    "name": "Lamborghini"
+  },
+  {
+    "name": "Land Rover",
+    "aliases": ["LANDROVER"]
+  },
+  {
+    "name": "Lexus",
+    "vinCheckUrl": "https://www.lexus.ca/en/maintain-your-lexus/campaigns/"
+  },
+  {
+    "name": "Lincoln",
+    "vinCheckUrl": "https://www.lincolncanada.com/support/recalls/"
+  },
+  {
+    "name": "Lotus"
+  },
+  {
+    "name": "Lucid"
+  },
+  {
+    "name": "Maserati"
+  },
+  {
+    "name": "Mazda",
+    "vinCheckUrl": "https://www.mazdarecalls.ca/"
+  },
+  {
+    "name": "McLaren"
+  },
+  {
+    "name": "Mercedes-Benz",
+    "vinCheckUrl": "https://www.mercedes-benz.ca/en/recalls",
+    "aliases": ["MERCEDES", "BENZ"]
+  },
+  {
+    "name": "Mercury"
+  },
+  {
+    "name": "Mini"
+  },
+  {
+    "name": "Mitsubishi",
+    "vinCheckUrl": "https://www.mitsubishi-motors.ca/en/owners/maintenance-service/mitsubishi-recalls"
+  },
+  {
+    "name": "Nissan",
+    "vinCheckUrl": "https://www.nissan.ca/service/vin-recall.html"
+  },
+  {
+    "name": "Polestar"
+  },
+  {
+    "name": "Pontiac",
+    "vinCheckUrl": "https://experience.gm.ca/en/ownercenter/recalls"
+  },
+  {
+    "name": "Porsche"
+  },
+  {
+    "name": "Ram",
+    "vinCheckUrl": "https://www.mopar.com/en-ca/my-vehicle/recalls/search.html"
+  },
+  {
+    "name": "Rivian"
+  },
+  {
+    "name": "Rolls-Royce"
+  },
+  {
+    "name": "Saab",
+    "vinCheckUrl": "https://experience.gm.ca/en/ownercenter/recalls"
+  },
+  {
+    "name": "Saturn",
+    "vinCheckUrl": "https://experience.gm.ca/en/ownercenter/recalls"
+  },
+  {
+    "name": "Scion"
+  },
+  {
+    "name": "Smart"
+  },
+  {
+    "name": "SRT",
+    "vinCheckUrl": "https://www.mopar.com/en-ca/my-vehicle/recalls/search.html"
+  },
+  {
+    "name": "Subaru",
+    "vinCheckUrl": "https://www.subaru.ca/recalls"
+  },
+  {
+    "name": "Suzuki"
+  },
+  {
+    "name": "Tesla"
+  },
+  {
+    "name": "Toyota",
+    "vinCheckUrl": "https://www.toyota.ca/en/owners/recalls/"
+  },
+  {
+    "name": "VinFast"
+  },
+  {
+    "name": "Volkswagen",
+    "vinCheckUrl": "https://www.vw.ca/en/owners-and-drivers/recalls.html",
+    "aliases": ["VW"]
+  },
+  {
+    "name": "Volvo",
+    "vinCheckUrl": "https://www.volvocars.com/en-ca/l/recall-information/"
+  }
+]

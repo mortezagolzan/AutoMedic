@@ -19,6 +19,7 @@ ROOT = Path(__file__).resolve().parents[1]
 SOURCE = "transport-canada-recalls"
 SPEC = json.loads((ROOT / "data/sources.json").read_text())[SOURCE]
 PAGE = "https://wwwapps.tc.gc.ca/Saf-Sec-Sur/7/VRDB-BDRV/search-recherche/detail.aspx?lang=eng&rn="
+MAKES = ROOT / "data/makes.json"
 CATEGORIES = {"Car", "SUV", "Light Truck & Van", "Minivan"}
 FIRST_YEAR = 2008
 IGNITION = re.compile(r"ignition coil|spark plug|misfir", re.IGNORECASE)
@@ -27,6 +28,8 @@ REPLACED = re.compile(
     r"\s*(?:No\.?|#|number)?\s*:?\s*#?(\d{4})\s*-?\s*(\d{3})\b",
     re.IGNORECASE,
 )
+# The file treats this one Land Rover model as a make of its own.
+RENAMED = {("RANGE ROVER", "EVOQUE"): ("LAND ROVER", "RANGE ROVER EVOQUE")}
 FIELDS = {
     "number": "RECALL_NUMBER_NUM",
     "year": "YEAR",
@@ -70,7 +73,10 @@ def parse(row):
         return None, "missing field"
     value["year"] = int(year[1])
     value["make"] = " ".join(value["make"].upper().split())
-    value["model"] = " ".join(value["model"].upper().split())
+    # The file spells "TOWN & COUNTRY" both ways.
+    value["model"] = " ".join(value["model"].upper().split()).replace(" AND ", " & ")
+    car = value["make"], value["model"]
+    value["make"], value["model"] = RENAMED.get(car, car)
     return value, None
 
 
@@ -176,6 +182,37 @@ def coverage(records):
     return table
 
 
+def names(rows):
+    """Every car the file mentions and its years, including cars with no recall in scope."""
+    known = {m["name"].upper() for m in json.loads(MAKES.read_text())}
+    found = defaultdict(lambda: defaultdict(set))
+    for raw in rows:
+        row, _ = parse(raw)
+        if (
+            row
+            and row["category"] in CATEGORIES
+            and row["year"] >= FIRST_YEAR
+            and row["make"] in known
+            and "ADAPTER" not in row["model"]
+            and row["model"] != "GL1800"  # A motorcycle filed as a car.
+        ):
+            found[row["make"]][row["model"]].add(row["year"])
+    return {
+        make: {model: sorted(years) for model, years in sorted(models.items())}
+        for make, models in sorted(found.items())
+    }
+
+
+def write_names(path, out):
+    with path.open(encoding="utf-8-sig", newline="") as stream:
+        table = names(csv.DictReader(stream))
+    lines = [
+        f"{json.dumps(make)}: {json.dumps(models, ensure_ascii=False)}"
+        for make, models in table.items()
+    ]
+    out.write_text("{\n" + ",\n".join(lines) + "\n}\n")
+
+
 def snapshot(path, retrieved=None, revision=None):
     with path.open("rb") as stream:
         checksum = hashlib.file_digest(stream, "sha256").hexdigest()
@@ -232,6 +269,7 @@ def main():
         details = download(path)
     result = snapshot(path, *details)
     (args.out / "recalls.json").write_text(canonical(result))
+    write_names(path, args.out / "vehicles.json")
     (args.out / "manifest.json").write_text(
         json.dumps(result["manifest"], indent=2, ensure_ascii=False) + "\n"
     )

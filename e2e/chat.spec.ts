@@ -131,3 +131,22 @@ test("Show a Canadian recall with an external VIN check", async ({ page }) => {
     fullPage: true,
   });
 });
+
+test("Show recalls for another make and ask when the make is unclear", async ({
+  page,
+}) => {
+  await page.goto("./");
+  const input = page.getByRole("textbox", { name: "Message" });
+  await input.fill("Any recalls for my 2022 Ford F-150?");
+  await input.press("Enter");
+  await expect(
+    page.getByText(/2022 Ford F-150 · model and year/).first(),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("link", { name: /Check your VIN/ }).first(),
+  ).toHaveAttribute("href", "https://www.ford.ca/support/recalls/");
+  await page.getByRole("button", { name: "Reset chat" }).click();
+  await input.fill("Any recalls for my Grand Caravan?");
+  await input.press("Enter");
+  await expect(page.getByText(/Chrysler or Dodge/)).toBeVisible();
+});

@@ -10,10 +10,11 @@ import pytest
 from pydantic import ValidationError
 
 from ingest.corpus import find_recalls
-from services.common import RECALL_PAGE, RECALL_TOOL, ROOT, VIN_CHECK, Facts, Recall
+from services.common import RECALL_PAGE, RECALL_TOOL, ROOT, Facts, Recall
 from services.launch import stack
 from services.policy import extract
 from services.storage import build, memory, seed
+from services.vehicles import vin_check
 
 VIN = "KMHD84LF5HU123456"
 
@@ -52,7 +53,7 @@ def test_A07_matching_recall_with_scope_and_external_vin_check(service):
     assert recall["market"] == "CA"
     assert recall["applicability"] == "model and year only"
     assert recall["url"] == RECALL_PAGE + "2017055"
-    assert recall["vinCheckUrl"] == VIN_CHECK
+    assert recall["vinCheckUrl"] == vin_check("Hyundai")
     text = words(answer)
     assert "model and year only" in text
     assert "cannot tell whether your car is affected or already repaired" in text
@@ -96,9 +97,7 @@ def test_general_recall_question_never_hides_another_system(service):
 @pytest.mark.parametrize(
     ("text", "expected"),
     [
-        ("Any recalls on a 2017 Elantra GT?", "Hyundai Elantra only"),
-        ("Any recalls on a 2010 Elantra Touring?", "Hyundai Elantra only"),
-        ("Any recalls on a 2018 Honda Civic?", "Hyundai Elantra only"),
+        ("Any recalls on a 2010 Honda Civic?", "2010 Honda Civic"),
         ("Recalls for a 2005 Elantra", "from model year 2008"),
         ("Recalls for a 2020 Elantra", "does not mean there are none"),
     ],
@@ -133,11 +132,18 @@ def test_unofficial_links_are_rejected():
     with closing(memory()) as db:
         (found,) = find_recalls(db, "Hyundai", "Elantra", 2017)
     fields = {k: found[k] for k in ("id", "number", "issued", "system", "text", "url")}
-    good = fields | {"year": 2017, "make": "Hyundai", "model": "Elantra"}
+    good = fields | {
+        "year": 2017,
+        "make": "Hyundai",
+        "model": "Elantra",
+        "vinCheckUrl": vin_check("Hyundai"),
+    }
     Recall.model_validate(good)
     for change in (
         {"url": "https://example.org/"},
         {"vinCheckUrl": "https://example.org/"},
+        {"vinCheckUrl": None},
+        {"make": "Ford"},
         {"number": "2017-056"},
     ):
         with pytest.raises(ValidationError):
@@ -150,3 +156,59 @@ def test_seed_keeps_the_tables_in_step():
         assert db.execute(
             "SELECT count(*) FROM recalls r LEFT JOIN recall_vehicles v USING(version,id) WHERE v.id IS NULL"
         ).fetchone() == (0,)
+
+
+@pytest.mark.parametrize(
+    ("text", "car", "number"),
+    [
+        ("Any recalls on a 2017 Elantra GT?", ("Hyundai", "Elantra GT"), "2023-125"),
+        ("2022 F150 recalls", ("Ford", "F-150"), None),
+        ("Any recalls on a 2022 Tesla Model Y?", ("Tesla", "Model Y"), None),
+    ],
+)
+def test_other_makes_get_their_own_recalls_and_vin_check(service, text, car, number):
+    answer = ask(service, text)
+    if not recalls(answer):
+        assert "does not mean there are none" in words(answer)
+        return
+    for r in recalls(answer):
+        assert (r["make"], r["model"]) == car
+        assert r.get("vinCheckUrl") == vin_check(car[0])
+    if number:
+        assert number in [r["number"] for r in recalls(answer)]
+
+
+def test_every_listed_recall_can_be_shown():
+    with closing(memory()) as db:
+        cars = db.execute(
+            "SELECT make,model,year,count(DISTINCT id) FROM recall_vehicles GROUP BY 1,2,3"
+        ).fetchall()
+    assert len({c[0] for c in cars}) > 50
+    assert max(c[3] for c in cars) <= 5
+
+
+def test_a_shared_model_name_asks_for_the_make(service):
+    first = ask(service, "Any recalls for my Grand Caravan?")
+    assert first["status"] == "needs_input"
+    assert "Chrysler or Dodge" in words(first)
+    found = recalls(ask(service, "Any recalls for my Grand Caravan?", "Dodge, 2016"))
+    assert found
+    assert {r["make"] for r in found} == {"Dodge"}
+
+
+def test_similar_listing_is_mentioned_and_can_be_chosen(service):
+    first = ask(service, "Any recalls for my 2022 F-250?")
+    assert "F-250 Super Duty" in words(first)
+    found = recalls(
+        ask(service, "Any recalls for my 2022 F-250?", "It's the F-250 Super Duty")
+    )
+    assert found
+    assert {(r["model"], r["year"]) for r in found} == {("F-250 Super Duty", 2022)}
+
+
+def test_unknown_car_is_asked_about_once_then_explained(service):
+    text = "Any recalls for my 2019 Zorblax?"
+    assert ask(service, text)["status"] == "needs_input"
+    again = ask(service, text, "Zorblax")
+    assert again["status"] == "partial"
+    assert "did not check recalls" in words(again)

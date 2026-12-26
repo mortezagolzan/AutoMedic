@@ -4,7 +4,7 @@
 !services/*.py
 !data/
 !data/*.sql
-!data/bulletin.json
+!data/*.json
 !apps/
 !apps/web/
 !apps/web/dist/
