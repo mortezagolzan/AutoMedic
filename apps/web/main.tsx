@@ -8,6 +8,30 @@ const example =
   "I’m parked. My 2017 Hyundai Elantra 2.0 L shakes at idle. Steady light, P0302.";
 const base = import.meta.env.VITE_API_BASE_URL;
 const api = base === "/" ? window.location.origin : base?.replace(/\/$/, "");
+const starting = "Starting AutoMedic. This can take about a minute…";
+let warming: Promise<void> | undefined;
+function ready() {
+  if (warming) return warming;
+  warming = (async () => {
+    const signal = AbortSignal.timeout(100_000);
+    while (!signal.aborted) {
+      try {
+        const response = await fetch(api + "/health", {
+          signal,
+          cache: "no-store",
+        });
+        if (response.ok && (await response.json()).status === "ready") return;
+      } catch {
+        // During a cold start the platform may serve HTML or close the connection.
+      }
+      await new Promise((resolve) => setTimeout(resolve, 2000));
+    }
+    throw Error("Startup timed out");
+  })().finally(() => {
+    warming = undefined;
+  });
+  return warming;
+}
 type Entry = { question: string; reply?: Answer };
 function Chat() {
   const token = useRef("");
@@ -20,7 +44,24 @@ function Chat() {
   useEffect(() => {
     end.current?.scrollIntoView({ block: "nearest" });
   }, [history, status]);
+  useEffect(() => {
+    if (!api) return;
+    const timer = setTimeout(() => setStatus((s) => s || starting), 1000);
+    void ready()
+      .then(
+        () => setStatus((s) => (s === starting ? "" : s)),
+        () =>
+          setStatus((s) =>
+            s === starting
+              ? "Service unavailable. Send a message to retry."
+              : s,
+          ),
+      )
+      .finally(() => clearTimeout(timer));
+  }, []);
+  const retry = useRef<{ question: string; turnId: string } | null>(null);
   async function reset() {
+    retry.current = null;
     const old = token.current;
     token.current = "";
     setDraft("");
@@ -28,10 +69,11 @@ function Chat() {
     setStatus("");
     if (old)
       try {
+        await ready();
         const r = await fetch(api + "/v1/session", {
           method: "DELETE",
           headers: { Authorization: "Bearer " + old },
-          signal: AbortSignal.timeout(6000),
+          signal: AbortSignal.timeout(15000),
         });
         if (!r.ok && r.status !== 401) throw Error();
       } catch {
@@ -42,16 +84,26 @@ function Chat() {
   async function send() {
     const question = draft.trim();
     if (busy || !question || !api) return;
-    const turnId = crypto.randomUUID();
+    const repeat = retry.current?.question === question;
+    const turnId = repeat ? retry.current!.turnId : crypto.randomUUID();
+    retry.current = { question, turnId };
+    const previous = repeat ? history.slice(0, -1) : history;
     setBusy(true);
     setDraft("");
-    setHistory([...history, { question }]);
+    setHistory([...previous, { question }]);
     setStatus(
       urgent(question)
         ? emergency
         : "Checking the vehicle details and bulletin…",
     );
+    const timer = setTimeout(() => {
+      if (!urgent(question)) setStatus(starting);
+    }, 1000);
     try {
+      await ready();
+      clearTimeout(timer);
+      if (!urgent(question))
+        setStatus("Checking the vehicle details and bulletin…");
       if (!token.current) {
         const r = await fetch(api + "/v1/sessions", {
           method: "POST",
@@ -67,7 +119,7 @@ function Chat() {
           Authorization: "Bearer " + token.current,
         },
         body: JSON.stringify({ turnId, text: question, locale: "en-CA" }),
-        signal: AbortSignal.timeout(10000),
+        signal: AbortSignal.timeout(45000),
       });
       if (!r.ok) {
         setStatus(
@@ -84,7 +136,8 @@ function Chat() {
       }
       const reply = answer.parse(await r.json());
       if (reply.turnId !== turnId) throw Error();
-      setHistory([...history, { question, reply }]);
+      retry.current = null;
+      setHistory([...previous, { question, reply }]);
       setStatus("");
     } catch {
       setStatus(
@@ -94,6 +147,7 @@ function Chat() {
       );
       setDraft(question);
     } finally {
+      clearTimeout(timer);
       setBusy(false);
       input.current?.focus();
     }
@@ -197,7 +251,7 @@ function Chat() {
               ))}
             </div>
             <div role="status" ref={end}>
-              {status}
+              {urgent(draft) ? emergency : status}
             </div>
             <footer>
               <form

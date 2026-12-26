@@ -170,8 +170,10 @@ class DiagnosisClient:
             "A2A-Version": "1.0",
         }
         async with (
-            asyncio.timeout(6),
-            httpx.AsyncClient(base_url=URL, headers=headers, trust_env=False) as http,
+            asyncio.timeout(24 if os.getenv("D1_GATEWAY_URL") else 6),
+            httpx.AsyncClient(
+                base_url=URL, headers=headers, trust_env=False, timeout=25
+            ) as http,
         ):
             if self.revision != CARD["version"]:
                 card = (await http.get(DISCOVERY)).raise_for_status().json()

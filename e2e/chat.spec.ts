@@ -46,3 +46,29 @@ test("Chat, follow-up, source, reset and urgent interruption", async ({
   await expect(page.getByText("Immediate safety")).toBeVisible();
   await expect(source).toHaveCount(0);
 });
+
+test("Wake once on demand and show safety guidance before the service responds", async ({
+  page,
+}) => {
+  let calls = 0;
+  await page.route("**/health", async (route) => {
+    if (++calls === 1)
+      return route.fulfill({
+        status: 200,
+        contentType: "text/html",
+        headers: { "Access-Control-Allow-Origin": "*" },
+        body: "Starting",
+      });
+    await route.continue();
+  });
+  await page.goto("./");
+  await expect(page.getByRole("status")).toContainText("Starting AutoMedic");
+  const input = page.getByRole("textbox", { name: "Message" });
+  await input.fill(cases[3].turns[0]);
+  await expect(page.getByRole("status")).toContainText("Avoid further driving");
+  await input.press("Enter");
+  await expect(page.getByText("Immediate safety")).toBeVisible({
+    timeout: 15000,
+  });
+  expect(calls).toBeGreaterThan(1);
+});

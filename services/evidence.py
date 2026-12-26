@@ -1,21 +1,19 @@
-"""Parameterized lookup against the fixture or the VM's read-only database."""
+"""Parameterized lookup against the fixture or read-only SQLite or D1."""
 
 import os
 from pathlib import Path
 
 from services.common import Evidence, Query, database
 from services.storage import open_evidence
+from services.store import Store
 
-SQL = """
- SELECT record FROM evidence JOIN evidence_fts ON evidence.id=evidence_fts.id
- WHERE evidence_fts MATCH ? AND json_extract(record,'$.vehicle.year')=CAST(? AS INTEGER)
- AND json_extract(record,'$.vehicle.make')=? AND json_extract(record,'$.vehicle.model')=?
- AND (?='' OR json_extract(record,'$.vehicle.engine')=?)
- AND (?='' OR ? IN (SELECT value FROM json_each(record,'$.vehicle.platforms')))
- LIMIT 1
-"""
 path = os.environ.get("EVIDENCE_DB")
-db = open_evidence(Path(path)) if path is not None else database("knowledge")
+db = (
+    open_evidence(Path(path))
+    if path is not None
+    else (None if os.getenv("D1_GATEWAY_URL") else database("knowledge"))
+)
+store = Store("knowledge", db)
 
 
 async def search(vehicle: Query):
@@ -31,5 +29,5 @@ async def search(vehicle: Query):
         platform,
         platform,
     ]
-    row = db.execute(SQL, params).fetchone()
+    row = await store.run("search", *params)
     return Evidence.model_validate_json(row["record"]) if row else None

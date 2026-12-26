@@ -1,4 +1,4 @@
-"""Public API. One worker owns the in-memory session registry in this demo."""
+"""Public API. Sessions live in SQLite or behind the D1 binding."""
 
 import asyncio
 import hashlib
@@ -20,14 +20,16 @@ from pydantic import ValidationError
 from services.a2a import CompleteTask, Control, DiagnosisClient, send_message
 from services.common import TTL, Answer, Facts, Source, Text, Turn, database, trace, uid
 from services.policy import EMERGENCY, extract, urgent
+from services.store import Store, StoreError
 
 db = database("coordinator")
+store = Store("coordinator", db)
 agent = DiagnosisClient()
 
 
 def cleanup():
     with db:
-        db.execute("DELETE FROM sessions WHERE expires<=?", (time.time(),))
+        db.execute("DELETE FROM m1_sessions WHERE expires<=?", (time.time(),))
         db.execute("DELETE FROM budget_counters WHERE expires<=?", (time.time(),))
 
 
@@ -47,6 +49,23 @@ async def lifespan(app):
 
 app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
 origins = [os.getenv("PUBLIC_ORIGIN", "http://127.0.0.1:4173")]
+if os.getenv("SERVE_WEB"):
+    from fastapi.responses import RedirectResponse
+    from fastapi.staticfiles import StaticFiles
+
+    origins.append("https://mortezagolzan.github.io")
+    app.mount("/AutoMedic", StaticFiles(directory="/app/web", html=True))
+
+    @app.get("/")
+    async def home():
+        return RedirectResponse("/AutoMedic/")
+
+
+@app.exception_handler(StoreError)
+async def unavailable(request, exc):
+    return JSONResponse({"detail": "Storage unavailable"}, status_code=503)
+
+
 app.add_middleware(
     CORSMiddleware,
     allow_origins=origins,
@@ -171,6 +190,14 @@ def budget(key, maximum):
 async def guard(request: Request, call_next):
     if request.headers.get("origin") and request.headers["origin"] not in origins:
         return Response(status_code=403)
+    if request.url.path == "/health" or request.url.path.startswith("/AutoMedic/"):
+        response = await call_next(request)
+        response.headers["Content-Security-Policy"] = (
+            "default-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
+        )
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        response.headers["Referrer-Policy"] = "no-referrer"
+        return response
     cleanup()
     try:
         budget("global", 120)
@@ -190,22 +217,16 @@ async def health():
 async def start():
     budget("new", 30)
     token = secrets.token_urlsafe(32)
-    with db:
-        db.execute(
-            "INSERT INTO sessions(owner,context,expires) VALUES(?,?,?)",
-            (digest(token), uid(), time.time() + TTL),
-        )
+    await store.run("start", digest(token), uid(), int(time.time()) + TTL)
     return {"token": token}
 
 
-def session(request):
+async def session(request, turn_id=""):
     header = request.headers.get("authorization", "")
-    owner = (
-        digest(header.removeprefix("Bearer ")) if header.startswith("Bearer ") else ""
-    )
-    row = db.execute(
-        "SELECT * FROM sessions WHERE owner=? AND expires>?", (owner, time.time())
-    ).fetchone()
+    if not re.fullmatch(r"Bearer [A-Za-z0-9_-]{43}", header):
+        raise HTTPException(401, "Session expired")
+    owner = digest(header.removeprefix("Bearer "))
+    row = await store.run("session", turn_id, owner)
     if not row:
         raise HTTPException(401, "Session expired")
     return row
@@ -213,14 +234,13 @@ def session(request):
 
 @app.delete("/v1/session", status_code=204)
 async def reset(request: Request):
-    row = session(request)
-    with db:
-        db.execute("DELETE FROM sessions WHERE owner=?", (row["owner"],))
+    row = await session(request)
+    await store.run("reset", row["owner"])
 
 
 @app.get("/v1/tasks/{task_id}")
 async def get_task(task_id: UUID, request: Request):
-    row = session(request)
+    row = await session(request)
     budget(row["owner"], 12)
     if row["pending"] != str(task_id):
         raise HTTPException(404, "Task not found")
@@ -249,23 +269,21 @@ async def chat(request: Request):
         raise HTTPException(400, "Invalid message") from None
     if not turn.text.strip():
         raise HTTPException(400, "Empty message")
-    row = session(request)
+    key = str(turn.turnId)
+    row = await session(request, key)
     owner = row["owner"]
     budget(owner, 12)
-    key = str(turn.turnId)
     fingerprint = digest(owner + turn.model_dump_json())
-    cached = db.execute(
-        "SELECT * FROM turns WHERE owner=? AND turn=?", (owner, key)
-    ).fetchone()
-    if cached:
-        if fingerprint != cached["digest"]:
+    if row["response"]:
+        if fingerprint != row["digest"]:
             raise HTTPException(409, "Turn already used")
         return JSONResponse(
-            Answer.model_validate_json(cached["response"]).model_dump(
+            Answer.model_validate_json(row["response"]).model_dump(
                 mode="json", exclude_none=True
             )
         )
-    if row["busy"] and row["lease"] > time.time():
+    revision = row["revision"]
+    if not await store.run("claim", key, owner, revision):
         if urgent(turn.text):
             return Answer(
                 turnId=turn.turnId,
@@ -274,11 +292,6 @@ async def chat(request: Request):
                 blocks=[Text(text=EMERGENCY)],
             ).model_dump(exclude_none=True)
         raise HTTPException(409, "Turn in progress")
-    with db:
-        db.execute(
-            "UPDATE sessions SET busy=?,lease=? WHERE owner=?",
-            (key, time.time() + 15, owner),
-        )
     try:
         result = await workflow.ainvoke(
             {
@@ -290,26 +303,20 @@ async def chat(request: Request):
             }
         )
         answer = result["answer"]
-        with db:
-            changed = db.execute(
-                "UPDATE sessions SET facts=?,pending=?,expires=?,busy=NULL WHERE owner=? AND busy=?",
-                (
-                    result["facts"].model_dump_json(exclude_none=True),
-                    str(answer.taskId) if answer.taskId else None,
-                    time.time() + TTL,
-                    owner,
-                    key,
-                ),
-            )
-            if not changed.rowcount:
-                raise HTTPException(409, "Session changed")
-            db.execute(
-                "INSERT INTO turns VALUES(?,?,?,?)",
-                (owner, key, fingerprint, answer.model_dump_json()),
-            )
+        changed = await store.run(
+            "finish",
+            result["facts"].model_dump_json(exclude_none=True),
+            str(answer.taskId) if answer.taskId else None,
+            int(time.time()) + TTL,
+            fingerprint,
+            answer.model_dump_json(),
+            owner,
+            key,
+            revision,
+        )
+        if not changed:
+            raise HTTPException(409, "Session changed")
         return answer.model_dump(mode="json", exclude_none=True)
-    finally:
-        with db:
-            db.execute(
-                "UPDATE sessions SET busy=NULL WHERE owner=? AND busy=?", (owner, key)
-            )
+    except Exception:
+        await store.run("release", owner, key, revision)
+        raise

@@ -23,9 +23,20 @@ from services.common import (
     trace,
     uid,
 )
+from services.store import Store, StoreError
 
 app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
 db = database("diagnosis")
+store = Store("diagnosis", db)
+
+
+@app.exception_handler(StoreError)
+async def unavailable(request, exc):
+    from fastapi.responses import JSONResponse
+
+    return JSONResponse({"detail": "Storage unavailable"}, status_code=503)
+
+
 calls = TypeAdapter(Send | Control)
 
 
@@ -173,25 +184,17 @@ async def handle(request: Request):
         trace(call.method, t["status"]["state"], resumed=bool(msg and ref))
         return {**rpc, "result": {"task": t} if msg else t}
 
-    with db:
-        db.execute("DELETE FROM tasks WHERE expires<=?", (time.time(),))
+    if not store.url:
+        with db:
+            db.execute("DELETE FROM m1_tasks WHERE expires<=?", (time.time(),))
 
-    def cached():
+    async def cached():
         if msg:
-            return db.execute(
-                "SELECT payload FROM messages WHERE owner=? AND message=?",
-                (owner, str(msg.messageId)),
-            ).fetchone()
+            return await store.run("message", owner, str(msg.messageId))
 
-    if saved := cached():
+    if saved := await cached():
         return result(Task.validate_json(saved["payload"]).model_dump(mode="json"))
-    row = (
-        db.execute(
-            "SELECT * FROM tasks WHERE owner=? AND id=?", (owner, str(ref))
-        ).fetchone()
-        if ref
-        else None
-    )
+    row = await store.run("task", owner, str(ref)) if ref else None
     if ref and (not row or (msg and row["context"] != str(msg.contextId))):
         return error(-32001, "Task not found")
     if call.method == "GetTask":
@@ -209,26 +212,30 @@ async def handle(request: Request):
     )
     typed = Task.validate_python(task)
     payload = typed.model_dump_json()
-    if saved := cached():
-        return result(Task.validate_json(saved["payload"]).model_dump(mode="json"))
-    with db:
-        expiry = time.time() + TTL
-        state = task["status"]["state"]
-        if row:
-            changed = db.execute(
-                "UPDATE tasks SET state=?,version=version+1,payload=?,expires=? WHERE owner=? AND id=? AND version=?",
-                (state, payload, expiry, owner, str(ref), row["version"]),
-            )
-            if not changed.rowcount:
-                return error(-32602, "Task changed")
-        else:
-            db.execute(
-                "INSERT INTO tasks VALUES(?,?,?,1,?,?,?)",
-                (owner, task["id"], task["contextId"], state, payload, expiry),
-            )
-        if msg:
-            db.execute(
-                "INSERT INTO messages VALUES(?,?,?,?)",
-                (owner, str(msg.messageId), task["id"], payload),
-            )
+    expiry = int(time.time()) + TTL
+    state = task["status"]["state"]
+    message = str(msg.messageId) if msg else None
+    if row:
+        changed = await store.run(
+            "advance", state, payload, expiry, message, owner, str(ref), row["version"]
+        )
+        if not changed:
+            if saved := await cached():
+                return result(
+                    Task.validate_json(saved["payload"]).model_dump(mode="json")
+                )
+            return error(-32602, "Task changed")
+    else:
+        if saved := await cached():
+            return result(Task.validate_json(saved["payload"]).model_dump(mode="json"))
+        await store.run(
+            "insert",
+            owner,
+            task["id"],
+            task["contextId"],
+            state,
+            payload,
+            expiry,
+            message,
+        )
     return result(task)

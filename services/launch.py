@@ -1,6 +1,8 @@
 """Start isolated loopback services with short-lived, per-binding secrets."""
 
+import hmac
 import os
+import re
 import signal
 import socket
 import subprocess
@@ -19,8 +21,20 @@ def port():
 
 
 @contextmanager
-def stack(*, test=False, fixed=False, missing=False, trace=None, evidence_db=None):
+def stack(
+    *,
+    test=False,
+    fixed=False,
+    missing=False,
+    trace=None,
+    evidence_db=None,
+    render=False,
+):
     ports = [port() for _ in range(3)] if test and not fixed else [8790, 8791, 8792]
+    if render:
+        ports[0] = int(os.getenv("PORT", "10000"))
+        if ports[0] in ports[1:] or not 1024 <= ports[0] <= 65535:
+            raise RuntimeError("Invalid public port")
     public, diagnosis, knowledge = [f"http://127.0.0.1:{p}" for p in ports]
     dkey, kkey = token_urlsafe(32), token_urlsafe(32)
     base = {
@@ -50,8 +64,29 @@ def stack(*, test=False, fixed=False, missing=False, trace=None, evidence_db=Non
         ),
         ("coordinator", ports[0], {"DIAGNOSIS_KEY": dkey, "DIAGNOSIS_URL": diagnosis}),
     ]
+    if render:
+        mode = "d1"
+        origin = os.getenv("RENDER_EXTERNAL_URL", "").rstrip("/")
+        url = os.getenv("D1_GATEWAY_URL", "").rstrip("/")
+        key = os.getenv("D1_GATEWAY_KEY", "")
+        ci = url == "http://127.0.0.1:8787" and not os.getenv("RENDER")
+        if not ci and (
+            not re.fullmatch(r"https://[a-z0-9-]+[.]onrender[.]com", origin)
+            or not re.fullmatch(r"https://[a-z0-9-]+[.][a-z0-9-]+[.]workers[.]dev", url)
+        ):
+            raise RuntimeError("Expected Render and Workers HTTPS origins")
+        if len(key) < 32:
+            raise RuntimeError("Set a random D1 gateway secret")
+        for name, _, env in workers:
+            env.update(
+                D1_GATEWAY_URL=url + "/",
+                D1_ROLE_KEY=hmac.digest(key.encode(), name.encode(), "sha256").hex(),
+            )
+            if name == "coordinator":
+                env.update(PUBLIC_ORIGIN=origin, SERVE_WEB="1")
     jobs = []
     try:
+        deadline = time.monotonic() + (150 if render else 25)
         for name, p, env in workers:
             jobs.append(
                 subprocess.Popen(
@@ -61,7 +96,7 @@ def stack(*, test=False, fixed=False, missing=False, trace=None, evidence_db=Non
                         "uvicorn",
                         "services." + name + ":app",
                         "--host",
-                        "127.0.0.1",
+                        "0.0.0.0" if render and name == "coordinator" else "127.0.0.1",
                         "--port",
                         str(p),
                         "--no-access-log",
@@ -72,8 +107,7 @@ def stack(*, test=False, fixed=False, missing=False, trace=None, evidence_db=Non
                     cwd=ROOT,
                 )
             )
-        deadline = time.monotonic() + 25
-        for p in ports:
+            # Bind the public port only after the private services are listening.
             while True:
                 if (
                     any(job.poll() is not None for job in jobs)
@@ -86,6 +120,7 @@ def stack(*, test=False, fixed=False, missing=False, trace=None, evidence_db=Non
                 except OSError:
                     time.sleep(0.1)
         yield {
+            "jobs": jobs,
             "url": public,
             "diagnosis": diagnosis,
             "knowledge": knowledge,
@@ -106,6 +141,11 @@ def stack(*, test=False, fixed=False, missing=False, trace=None, evidence_db=Non
 
 def main():
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
+    if "--render" in sys.argv:
+        with stack(render=True) as config:
+            while all(job.poll() is None for job in config["jobs"]):
+                time.sleep(0.5)
+            raise RuntimeError("A service exited")
     test = "--preview" in sys.argv
     with stack(
         test=test, fixed=True, evidence_db=None if test else os.getenv("EVIDENCE_DB")
