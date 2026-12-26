@@ -5,8 +5,6 @@
 !data/
 !data/*.sql
 !data/bulletin.json
-!infra/
-!infra/Caddyfile
 !apps/
 !apps/web/
 !apps/web/dist/
