@@ -6,7 +6,7 @@ from services.vehicles import YEARS, makers, recognize, related, show, spelled
 EMERGENCY = "Stop as safely as possible. Avoid further driving. If you are in immediate danger, call 911 in Canada as soon as it is safe to do so. Arrange roadside assistance or a tow."
 DANGER = re.compile(
     r"\b(?:cant|cannot|can barely|unable to|wont|hardly|barely|can not) (?:get (?:it|the car) to )?(?:stop|brake|slow down)\b"
-    r"|(?:brak(?:e|es|ing)|pedal).{0,48}(?:floor|sink|sank|soft|spongy|fail|gone|gave out|no pressure|lost pressure|not work|arent working|dont work|wont work|doesnt work|hard to stop)"
+    r"|(?:brak(?:e|es|ing)|pedal).{0,48}(?:floor|sink|sank|soft(?!ly)|spongy|fail|gone|gave out|no pressure|lost pressure|not work|arent working|dont work|wont work|doesnt work|hard to stop)"
     r"|(?:lost|losing|no|weak|failed|without|loss of) (?:my |the |all )?(?:brakes?|braking)"
     r"|(?:engine|car|vehicle).{0,20}(?:on fire|smoking)|(?:flashing|blinking).{0,18}(?:light|engine)|(?:light|engine).{0,18}(?:flashing|blinking)"
 )
@@ -25,6 +25,24 @@ def problem(text):
     """The general note that fits this message, if any."""
     s = text.upper().replace("’", "'")
     return next((name for name, words in PROBLEMS if words.search(s)), None)
+
+
+# Used only when the model is unavailable. Otherwise the model decides what to show.
+SHOWN = [
+    ("spark_plug", r"SPARK ?PLUG"),
+    ("coil", r"\bCOIL"),
+    ("caliper", r"\bCALIPER"),
+    ("pads", r"\b(?:BRAKE )?PADS?\b"),
+    ("rotor", r"\bROTOR|\bBRAKE DIS[CK]"),
+]
+
+
+def part(text):
+    """The part in a question such as "where is the caliper?", if any."""
+    s = text.upper().replace("’", "'")
+    if not re.search(r"\bWHERE\b|\bSHOW\b|\bLOOKS? LIKE\b|\bWHAT(?:'S| IS| ARE)\b", s):
+        return None
+    return next((name for name, words in SHOWN if re.search(words, s)), None)
 
 
 def vehicle(text, prior, year):

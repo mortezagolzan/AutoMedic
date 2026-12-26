@@ -1,6 +1,5 @@
 """Private task handler and deterministic evidence rendering."""
 
-import asyncio
 import json
 import os
 import re
@@ -10,16 +9,14 @@ from contextlib import suppress
 import httpx
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import StreamingResponse
-from mcp import ClientSession, McpError
-from mcp.client.streamable_http import streamable_http_client
+from mcp import McpError
 from pydantic import TypeAdapter, ValidationError
 
 from services.a2a import CARD, DISCOVERY, Control, Send, Task
 from services.common import (
     NOTES,
     RECALL_TOOL,
-    REVISION,
-    TLS,
+    SCENES,
     TOOL,
     TTL,
     Query,
@@ -29,10 +26,12 @@ from services.common import (
     authorized,
     database,
     progress,
+    step,
     trace,
     uid,
 )
-from services.policy import problem
+from services.mcp import tools
+from services.policy import part, problem
 from services.store import Store, StoreError
 from services.vehicles import makers, recognize, related, show, vin_check
 from services.writer import write
@@ -92,33 +91,18 @@ async def lookup(bulletin, recall, required=False):
     """Return the bulletin and the recalls. A failed recall check returns None for it."""
     if not bulletin and not recall:
         return None, None
-    url = os.environ["KNOWLEDGE_URL"] + "/mcp"
-    headers = {"Authorization": "Bearer " + os.environ["KNOWLEDGE_KEY"]}
     item = found = None
-    async with (
-        asyncio.timeout(15 if store.url else 4),
-        httpx.AsyncClient(
-            headers=headers, trust_env=False, verify=TLS, timeout=15
-        ) as client,
-        streamable_http_client(url, http_client=client) as (read, write, _),
-        ClientSession(read, write) as session,
-    ):
-        hello = await session.initialize()
-        if hello.protocolVersion != REVISION:
-            raise ValueError("Protocol revision mismatch")
-        tools = (await session.list_tools()).tools
-        if {t.name for t in tools} != {TOOL, RECALL_TOOL} or not all(
-            t.outputSchema for t in tools
-        ):
-            raise ValueError("Invalid catalogue")
+    async with tools(
+        os.environ["KNOWLEDGE_URL"] + "/mcp",
+        os.environ["KNOWLEDGE_KEY"],
+        {TOOL, RECALL_TOOL},
+        15 if store.url else 4,
+    ) as call_tool:
 
         async def call(tool, query):
-            result = await session.call_tool(
+            return await call_tool(
                 tool, {"vehicle": query.model_dump(exclude_none=True)}
             )
-            if result.isError:
-                raise ValueError("Search failed")
-            return result.structuredContent
 
         if bulletin:
             items = Results.model_validate(await call(TOOL, bulletin)).bulletins
@@ -296,15 +280,19 @@ def wants_every_recall(text, facts):
     )
 
 
-async def converse(part, recall, source, found, emit=None):
+async def converse(asked, recall, source, found, steps, emit=None):
     """Let the model answer, then attach only evidence we hold ourselves."""
-    facts = part.facts
-    data = evidence(facts, part.history, recall, source, found)
-    written = await write(part.text, part.history, data, emit)
+    facts = asked.facts
+    data = evidence(facts, asked.history, recall, source, found)
+    started = time.monotonic()
+    written = await write(asked.text, asked.history, data, emit)
+    if os.environ.get("GROQ_API_KEY"):
+        result = written.model if written else "No usable reply, so a fixed answer"
+        steps.append(step("Reply by Groq", started, result))
     if not written:
         return None
     current = found if recall and recall.year >= FIRST_RECALL_YEAR else None
-    every = wants_every_recall(part.text, facts)
+    every = wants_every_recall(asked.text, facts)
     if every:
         cards = matching(facts, current)
     else:
@@ -326,7 +314,7 @@ async def converse(part, recall, source, found, emit=None):
         else [],
         "unknowns": [],
         "mechanicQuestion": "",
-        "componentIds": [],
+        "componentIds": written.show,
         "notes": notes,
         "recalls": [r.model_dump() for r in cards],
         "sources": [source.model_dump()] if source and facts.engine else [],
@@ -355,6 +343,8 @@ async def assess(msg, emit=None):
         emit(update)
 
     facts = msg.parts[0].data.facts
+    steps = []
+    started = time.monotonic()
     try:
         bulletin, recall = wanted(facts)
         source, found = await lookup(
@@ -372,9 +362,17 @@ async def assess(msg, emit=None):
             "TASK_STATE_FAILED",
             "Source unavailable. Try again later or ask a technician.",
         )
+    if bulletin or recall:
+        found_what = ["1 bulletin" if source else "no bulletin"] if bulletin else []
+        if recall:
+            found_what.append(
+                count(len(found.recalls)) if found else "recalls unavailable"
+            )
+        steps.append(step("Knowledge search (MCP)", started, ", ".join(found_what)))
     if finding := await converse(
-        msg.parts[0].data, recall, source, found, working if emit else None
+        msg.parts[0].data, recall, source, found, steps, working if emit else None
     ):
+        finding["steps"] = [s.model_dump() for s in steps]
         return {
             **base,
             "status": {"state": "TASK_STATE_COMPLETED"},
@@ -426,6 +424,15 @@ async def assess(msg, emit=None):
         finding["unknowns"] += caveats
     if not finding["sources"]:
         finding = general(msg.parts[0].data.text, facts, finding, asking)
+    if component := part(msg.parts[0].data.text):
+        finding["componentIds"] = [component]
+        if re.match(r"\s*(?:where|show)\b", msg.parts[0].data.text, re.IGNORECASE):
+            # They only want to see the part, not a list of faults.
+            finding.pop("guidance", None)
+        if not finding.get("guidance") and not finding["sources"] and not asking:
+            finding["unknowns"] = [SCENES[component]["text"]]
+            finding["mechanicQuestion"] = ""
+    finding["steps"] = [s.model_dump() for s in steps]
     return {
         **base,
         "status": {"state": "TASK_STATE_COMPLETED"},

@@ -19,20 +19,31 @@ from fastapi.responses import JSONResponse, StreamingResponse
 from langgraph.graph import END, START, StateGraph
 from pydantic import ValidationError
 
-from services.a2a import CompleteTask, Control, DiagnosisClient, send_message
+from services.a2a import (
+    CompleteTask,
+    Control,
+    DiagnosisClient,
+    VisualizationClient,
+    send_message,
+    show_message,
+)
 from services.common import (
     HISTORY,
+    SCENES,
     TTL,
     Answer,
     Facts,
     Line,
     NoteBlock,
     RecallBlock,
+    SceneBlock,
     Source,
+    Step,
     Text,
     Turn,
     database,
     progress,
+    step,
     trace,
     uid,
 )
@@ -43,6 +54,7 @@ from services.writer import private
 db = database("coordinator")
 store = Store("coordinator", db)
 agent = DiagnosisClient()
+viewer = VisualizationClient()
 
 
 def cleanup():
@@ -101,6 +113,8 @@ class State(TypedDict, total=False):
     history: list[Line]
     emit: Callable | None
     answer: Answer
+    parts: list[str]
+    steps: list[Step]
 
 
 def remember(facts, history, turn, answer):
@@ -108,7 +122,13 @@ def remember(facts, history, turn, answer):
     said = "\n".join(b.text for b in answer.blocks if isinstance(b, Text))
     lines = [*history, Line(driver=True, text=private(turn.text))]
     if said:
-        lines.append(Line(driver=False, text=private(said)[:700]))
+        show = [
+            part
+            for b in answer.blocks
+            if isinstance(b, SceneBlock)
+            for part in (b.scene.focus, *b.scene.highlight)
+        ]
+        lines.append(Line(driver=False, text=private(said)[:700], show=show))
     return json.dumps(
         facts.model_dump(exclude_none=True)
         | {"history": [h.model_dump() for h in lines[-HISTORY:]]}
@@ -124,6 +144,7 @@ def recall_memory(saved):
 
 def safety(state: State):
     turn = state["turn"]
+    started = time.monotonic()
     if urgent(turn.text):
         trace("safety", "urgent")
         return {
@@ -133,10 +154,15 @@ def safety(state: State):
                 status="completed",
                 urgency="urgent",
                 blocks=[Text(text=EMERGENCY)],
+                steps=[step("Safety check", started, "Urgent, so nothing else ran")],
             ),
         }
 
-    return {"facts": extract(turn.text, state["facts"])}
+    facts = extract(turn.text, state["facts"])
+    return {
+        "facts": facts,
+        "steps": [step("Safety check", started, "No danger words found")],
+    }
 
 
 def conversation(turn, f):
@@ -166,7 +192,59 @@ def conversation(turn, f):
     )
 
 
+def shown(finding):
+    return [c for c in finding.componentIds if c in SCENES]
+
+
 async def diagnose(state: State):
+    """Ask Diagnosis, then note which parts it wants shown and what each stage did."""
+    started = time.monotonic()
+    answer, parts, inner = await delegate(state)
+    result = {
+        "completed": "Answered",
+        "partial": "Answered in part",
+        "needs_input": "Asked a question",
+        "unavailable": "Unavailable",
+    }[answer.status]
+    answer.steps = [
+        *state["steps"],
+        step("Diagnosis agent (A2A)", started, result),
+        *inner,
+    ]
+    return {"answer": answer, "parts": parts if answer.urgency != "urgent" else []}
+
+
+async def visualize(state: State):
+    """Add the 3D view. If this agent fails, the answer still stands."""
+    answer = state["answer"]
+    main, *others = state["parts"]
+    started = time.monotonic()
+    rpc = show_message(state["turn"].turnId, state["context"], main, others[:3])
+    inner = []
+    try:
+        task = await viewer.call(state["owner"], rpc)
+        found = task.artifacts[0].parts[0].data
+        words = (i for i, b in enumerate(answer.blocks) if b.type != "text")
+        answer.blocks.insert(
+            next(words, len(answer.blocks)), SceneBlock(scene=found.scene)
+        )
+        result, inner = found.scene.name, found.steps
+    except (
+        httpx.HTTPError,
+        ValueError,
+        TypeError,
+        TimeoutError,
+        KeyError,
+        AttributeError,
+    ):
+        trace("visualization", "unavailable")
+        result = "Unavailable"
+    answer.steps += [step("Visualization agent (A2A)", started, result), *inner]
+    return {"answer": answer}
+
+
+async def delegate(state: State):
+    """Diagnosis's answer, the parts it wants shown and its own stages."""
     turn = state["turn"]
     rpc = send_message(
         turn.turnId,
@@ -182,7 +260,7 @@ async def diagnose(state: State):
         if isinstance(task, CompleteTask):
             f = task.artifacts[0].parts[0].data
             if f.written:
-                return {"answer": conversation(turn, f)}
+                return conversation(turn, f), shown(f), f.steps
             # Say first that a code has no matching evidence.
             gaps = [t for t in f.unknowns if t.startswith("Evidence gap")]
             blocks = [Text(text=t) for t in gaps]
@@ -195,28 +273,32 @@ async def diagnose(state: State):
             if f.mechanicQuestion:
                 blocks.append(Text(text="Ask a technician · " + f.mechanicQuestion))
             blocks.extend(Source(source=s) for s in f.sources)
-            return {
-                "answer": Answer(
+            return (
+                Answer(
                     turnId=turn.turnId,
                     status="completed" if f.sources or f.recalls else "partial",
                     blocks=blocks,
-                )
-            }
+                ),
+                shown(f),
+                f.steps,
+            )
         if task.status.state == "TASK_STATE_INPUT_REQUIRED":
-            return {
-                "answer": Answer(
+            return (
+                Answer(
                     turnId=turn.turnId,
                     status="needs_input",
                     taskId=task.id,
                     blocks=[
                         Text(type="question", text=task.status.message.parts[0].text)
                     ],
-                )
-            }
+                ),
+                [],
+                [],
+            )
     except (httpx.HTTPError, ValueError, TypeError, TimeoutError, KeyError):
         trace("diagnosis", "unavailable")
-    return {
-        "answer": Answer(
+    return (
+        Answer(
             turnId=turn.turnId,
             status="unavailable",
             blocks=[
@@ -224,8 +306,10 @@ async def diagnose(state: State):
                     text="Source unavailable. Please try again later or ask a technician."
                 )
             ],
-        )
-    }
+        ),
+        [],
+        [],
+    )
 
 
 graph = StateGraph(State)
@@ -235,7 +319,13 @@ graph.add_edge(START, "safety")
 graph.add_conditional_edges(
     "safety", lambda s: END if "answer" in s else "diagnosis", [END, "diagnosis"]
 )
-graph.add_edge("diagnosis", END)
+graph.add_node("visualization", visualize)
+graph.add_conditional_edges(
+    "diagnosis",
+    lambda s: "visualization" if s["parts"] else END,
+    ["visualization", END],
+)
+graph.add_edge("visualization", END)
 workflow = graph.compile()
 
 

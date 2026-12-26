@@ -12,7 +12,7 @@ import time
 
 import httpx
 
-from services.common import TLS, Draft, Written, trace
+from services.common import SCENES, TLS, Draft, Written, trace
 
 URL = "https://api.groq.com/openai/v1/chat/completions"
 # Each model has its own free daily limit. The reply names the one that wrote it.
@@ -39,6 +39,18 @@ Keep it under 110 words, in plain text with no headings, bold, links or emoji. S
 sentence. If you list things, start each line with "- ". Put at most one question, the most \
 useful one, in "question" and not in the reply. Often you need none.
 
+3D views
+You can open an animated 3D view in the chat. It has two generic assemblies:
+- a front disc brake: wheel, rotor, pads, caliper
+- the top of an engine: engine, coil, spark_plug
+Decide this first. Always open one when a brake or misfire problem first comes up, and whenever \
+the driver asks where one of these parts is, what it is or what it does. Drivers understand far \
+more from seeing it. Put up to 4 part names from one assembly in SHOW, the main one first. The \
+others glow as worth a look. Example: a grinding brake is "SHOW: pads, rotor, caliper" and "what is \
+a caliper?" is "SHOW: caliper". Use none for other topics, or if that part is already on show and \
+they did not ask about it. When you open one, you may mention "the view below". It is not the \
+driver's own car.
+
 Safety
 - Set "danger" to true only if the driver describes danger happening now: brakes failing, \
 steering lost, fire, smoke, strong fuel smell, a flashing engine light or severe overheating.
@@ -46,7 +58,8 @@ steering lost, fire, smoke, strong fuel smell, a flashing engine light or severe
 hot radiator, work under a car or touch the fuel, airbag or high-voltage systems.
 - A driver may only look, listen and smell while parked, or check a fluid level or tire pressure \
 with the engine cold. Never suggest removing, opening or unplugging parts, using tools, \
-lifting the car, shaking or spinning a wheel, swapping tires, or touching anything hot or moving. The mechanic does those.
+lifting the car, shaking or spinning a wheel, swapping tires, or touching or feeling the brakes, \
+the wheels, the engine or anything hot or moving. The mechanic does those.
 - If asked whether they can keep driving, say you cannot judge that from a chat, name the signs \
 that mean stop, and suggest getting it checked soon.
 - Any check outside the car is with the engine off. Noises are heard from inside the cabin.
@@ -77,6 +90,7 @@ cannot give prices, suggest comparing written quotes, then help with the car.
 Format
 Write exactly these parts, in this order, with nothing before or after them:
 DANGER: yes or no
+SHOW: part names separated by commas, or none
 the reply itself, on one or more lines
 QUESTION: the question, or none
 RECALLS: recall numbers separated by commas, or none"""
@@ -86,8 +100,9 @@ LAYOUT = re.compile(
     r"(?:\n\s*QUESTION:[ \t]*([^\n]*))?(?:\n\s*RECALLS:[ \t]*([^\n]*))?\s*",
     re.IGNORECASE | re.DOTALL,
 )
+SHOW = re.compile(r"^[ \t]*SHOW:[ \t]*([^\n]*)(?:\n|\Z)", re.IGNORECASE | re.MULTILINE)
 UNFINISHED = re.compile(r"\s*DANGER:[ \t]*no\b[ \t.]*\n(.*)", re.IGNORECASE | re.DOTALL)
-LABEL = re.compile(r"\n\s*(?:QUESTION|RECALLS):", re.IGNORECASE)
+LABEL = re.compile(r"\n\s*(?:QUESTION|RECALLS|SHOW):", re.IGNORECASE)
 EMPTY = ("", "none", "null", "n/a")
 SHORTEST = 60
 PRIVATE = [
@@ -253,22 +268,27 @@ def cleaned(draft, data):
 
 def parse(content):
     """Read the labelled reply. Raises ValueError if it is not laid out as asked."""
-    found = LAYOUT.fullmatch(content.replace("*", ""))
+    content = content.replace("*", "")
+    show = " ".join(SHOW.findall(content))
+    found = LAYOUT.fullmatch(SHOW.sub("", content))
     if not found:
         raise ValueError("Unexpected layout")
     danger, reply, question, recalls = (part or "" for part in found.groups())
+    parts = re.split(r"[\s,.]+", show.lower().replace("spark plug", "spark_plug"))
     question = question.strip()
     return Draft(
         danger=danger.lower() == "yes",
         reply=reply.strip(),
         question=None if question.lower().strip(" .") in EMPTY else question,
         recalls=[n for n in re.split(r"[\s,.]+", recalls) if n.lower() not in EMPTY],
+        # Anything outside the library is ignored.
+        show=[p for p in dict.fromkeys(parts) if p in SCENES][:4],
     )
 
 
 def so_far(content, data, said):
     """The finished, checked sentences of an unfinished reply. Empty if it reports danger."""
-    found = UNFINISHED.match(content.replace("*", ""))
+    found = UNFINISHED.match(SHOW.sub("", content.replace("*", "")))
     if not found:
         return ""
     body = found[1]
@@ -289,7 +309,8 @@ def prompt(text, history, data):
         if h.driver:
             lines.append({"role": "user", "content": h.text})
         else:
-            said = f"DANGER: no\n{h.text}\nQUESTION: none\nRECALLS: none"
+            show = ", ".join(h.show) or "none"
+            said = f"DANGER: no\nSHOW: {show}\n{h.text}\nQUESTION: none\nRECALLS: none"
             lines.append({"role": "assistant", "content": said})
     facts = json.dumps(data, ensure_ascii=False, separators=(",", ":"))
     note = "DATA for the next message:\n" + facts + ONLY_SAID

@@ -34,9 +34,10 @@ GOOD = {
 }
 
 
-def labelled(reply, question, recalls, danger):
+def labelled(reply, question, recalls, danger, show=()):
     return (
-        f"DANGER: {'yes' if danger else 'no'}\n{reply}\n"
+        f"DANGER: {'yes' if danger else 'no'}\nSHOW: {', '.join(show) or 'none'}\n"
+        f"{reply}\n"
         f"QUESTION: {question or 'none'}\nRECALLS: {', '.join(recalls) or 'none'}"
     )
 
@@ -383,7 +384,7 @@ def test_checked_sentences_arrive_before_the_reply_is_finished(chat):
         reply=f"{LONG} {unsafe} Ask for a pressure test.\n- Check the fan."
     )
     # Groq stops inside the second sentence until the first one has arrived here.
-    groq.pause_at = len(LONG) + 20
+    groq.pause_at = len(LONG) + 31
     events = stream(config, "My AC blows warm air", seen=lambda e: groq.go_on.set())
     assert events[0] == ("draft", {"text": LONG})
     assert [name for name, _ in events].count("answer") == 1
@@ -475,3 +476,28 @@ def test_background_is_sent_once(fresh):
     first, second = (body["messages"][-2]["content"] for _, body in groq.seen)
     assert '"background"' in first
     assert '"background"' not in second
+
+
+def test_the_model_opens_a_view_and_highlights_parts(fresh):
+    config, groq = fresh
+    groq.plan = says(reply=LONG, show=["pads", "rotor", "caliper"])
+    events = stream(config, "grinding noise when I brake softly")
+    answer = events[-1][1]
+    # Nothing internal reaches the page while the reply is being written.
+    assert "SHOW" not in json.dumps(events)
+    (scene,) = [b["scene"] for b in answer["blocks"] if b["type"] == "scene"]
+    assert scene["focus"] == "pads"
+    assert scene["highlight"] == ["rotor", "caliper"]
+    names = [s["name"] for s in answer["steps"]]
+    assert "Reply by Groq" in names
+    groq.plan = says(reply=LONG)
+    # The model is told which view it already opened.
+    ask(config, "grinding noise when I brake softly", "since last week")
+    assert "SHOW: none" in groq.seen[-1][1]["messages"][2]["content"]
+    groq.plan = says(reply=LONG, show=["pads", "rotor"])
+    ask(config, "grinding noise when I brake softly", "since last week")
+    assert "SHOW: pads, rotor" in groq.seen[-1][1]["messages"][2]["content"]
+    groq.plan = says(reply=LONG)
+    quiet = ask(config, "where is the caliper?")
+    # With the model available, only the model decides.
+    assert not [b for b in quiet["blocks"] if b["type"] == "scene"]

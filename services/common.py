@@ -7,6 +7,7 @@ import os
 import secrets
 import sqlite3
 import ssl
+import time
 from pathlib import Path
 from typing import Annotated, Literal
 from uuid import UUID, uuid4
@@ -21,6 +22,9 @@ RECALL_TOOL = "check_vehicle_recalls"
 RECALL_PAGE = "https://wwwapps.tc.gc.ca/Saf-Sec-Sur/7/VRDB-BDRV/search-recherche/detail.aspx?lang=eng&rn="
 REVISION = "2025-11-25"
 SKILL = "assess-bulletin"
+SCENE_TOOL = "get_component_location"
+SHOW_SKILL = "show-component"
+SCENES = json.loads((ROOT / "data/scenes.json").read_text())
 SEED = json.loads((ROOT / "data/bulletin.json").read_text())
 NOTES = {n["id"]: n for n in json.loads((ROOT / "data/notes.json").read_text())}
 MOST_RECALLS = 40
@@ -212,11 +216,50 @@ class Note(Strict):
     stop: str
 
 
+Component = Literal["wheel", "rotor", "pads", "caliper", "engine", "coil", "spark_plug"]
+
+
+class Scene(Strict):
+    """One reviewed view of a generic part. It never claims to be the driver's car."""
+
+    assembly: Literal["front_disc_brake", "coil_on_plug"]
+    focus: Component
+    action: str
+    name: str
+    text: str
+    # Other parts worth a look, all in the same assembly.
+    highlight: list[Component] = Field(default=[], max_length=3)
+    illustrative: Literal[True] = True
+
+    @model_validator(mode="after")
+    def reviewed_only(self):
+        view = self.model_dump(exclude={"illustrative", "highlight"})
+        if view != SCENES[self.focus] or any(
+            SCENES[h]["assembly"] != self.assembly for h in self.highlight
+        ):
+            raise ValueError("Unknown scene")
+        return self
+
+
+class Step(Strict):
+    """One stage of an answer, with nothing the driver wrote."""
+
+    name: Annotated[str, Field(max_length=60)]
+    ms: Annotated[int, Field(ge=0)]
+    result: Annotated[str, Field(max_length=80)]
+
+
+def step(name, started, result):
+    return Step(name=name, ms=round((time.monotonic() - started) * 1000), result=result)
+
+
 class Line(Strict):
     """One earlier message, with personal details already removed."""
 
     driver: bool
     text: Annotated[str, Field(min_length=1, max_length=1000)]
+    # The parts opened in a 3D view with this message.
+    show: list[Component] = Field(default=[], max_length=4)
 
 
 class Draft(Strict):
@@ -224,13 +267,21 @@ class Draft(Strict):
     question: str | None
     recalls: list[str] = Field(max_length=MOST_RECALLS)
     danger: bool
+    # Parts the model wants to show in 3D, the main one first.
+    show: list[Component] = Field(default=[], max_length=4)
 
 
 class Written(Draft):
     model: str
 
 
+class SceneResult(Strict):
+    scene: Scene
+    steps: list[Step] = []
+
+
 class Finding(Strict):
+    steps: list[Step] = []
     written: Written | None = None
     notes: list[str] = []
     possibleCauses: list[Claim]
@@ -277,6 +328,11 @@ class NoteBlock(Strict):
     note: Note
 
 
+class SceneBlock(Strict):
+    type: Literal["scene"] = "scene"
+    scene: Scene
+
+
 class Answer(Strict):
     turnId: UUID
     traceId: UUID = Field(default_factory=uuid4)
@@ -284,5 +340,9 @@ class Answer(Strict):
     urgency: Literal["urgent", "unknown"] = "unknown"
     # Set when an AI model wrote the text.
     model: str | None = None
-    blocks: list[Text | Source | RecallBlock | NoteBlock] = Field(min_length=1)
+    blocks: list[Text | Source | RecallBlock | NoteBlock | SceneBlock] = Field(
+        min_length=1
+    )
     taskId: UUID | None = None
+    # How the answer was made, for the activity panel.
+    steps: list[Step] = []

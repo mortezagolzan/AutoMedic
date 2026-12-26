@@ -26,18 +26,23 @@ def stack(
     test=False,
     fixed=False,
     missing=False,
+    without_viewer=False,
     trace=None,
     evidence_db=None,
     render=False,
     groq=None,
 ):
-    ports = [port() for _ in range(3)] if test and not fixed else [8790, 8791, 8792]
+    ports = (
+        [port() for _ in range(4)] if test and not fixed else [8790, 8791, 8792, 8793]
+    )
     if render:
         ports[0] = int(os.getenv("PORT", "10000"))
         if ports[0] in ports[1:] or not 1024 <= ports[0] <= 65535:
             raise RuntimeError("Invalid public port")
-    public, diagnosis, knowledge = [f"http://127.0.0.1:{p}" for p in ports]
-    dkey, kkey = token_urlsafe(32), token_urlsafe(32)
+    public, diagnosis, knowledge, visualization = [
+        f"http://127.0.0.1:{p}" for p in ports
+    ]
+    dkey, kkey, vkey, skey = (token_urlsafe(32) for _ in range(4))
     base = {
         k: v
         for k, v in os.environ.items()
@@ -68,8 +73,27 @@ def stack(
                 ),
             ),
         ),
-        ("coordinator", ports[0], {"DIAGNOSIS_KEY": dkey, "DIAGNOSIS_URL": diagnosis}),
+        (
+            "coordinator",
+            ports[0],
+            {
+                "DIAGNOSIS_KEY": dkey,
+                "DIAGNOSIS_URL": diagnosis,
+                "VISUALIZATION_KEY": vkey,
+                "VISUALIZATION_URL": visualization,
+            },
+        ),
     ]
+    # It has no store and starts last, so it never delays the chat.
+    viewer = (
+        "visualization",
+        ports[3],
+        {
+            "VISUALIZATION_KEY": vkey,
+            "VISUALIZATION_URL": visualization,
+            "SCENE_KEY": skey,
+        },
+    )
     if render:
         mode = "d1"
         origin = os.getenv("RENDER_EXTERNAL_URL", "").rstrip("/")
@@ -93,7 +117,7 @@ def stack(
     jobs = []
     try:
         deadline = time.monotonic() + (150 if render else 25)
-        for name, p, env in workers:
+        for name, p, env in [*workers, *([] if without_viewer else [viewer])]:
             jobs.append(
                 subprocess.Popen(
                     [
@@ -113,6 +137,8 @@ def stack(
                     cwd=ROOT,
                 )
             )
+            if render and name == "visualization":
+                break
             # Bind the public port only after the private services are listening.
             while True:
                 if (
@@ -132,6 +158,9 @@ def stack(
             "knowledge": knowledge,
             "dkey": dkey,
             "kkey": kkey,
+            "visualization": visualization,
+            "vkey": vkey,
+            "skey": skey,
             "mode": mode,
         }
     finally:
@@ -159,7 +188,8 @@ def main():
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
     if "--render" in sys.argv:
         with stack(render=True) as config:
-            while all(job.poll() is None for job in config["jobs"]):
+            # The chat works without the viewer, so only the first three must stay up.
+            while all(job.poll() is None for job in config["jobs"][:3]):
                 time.sleep(0.5)
             raise RuntimeError("A service exited")
     test = "--preview" in sys.argv

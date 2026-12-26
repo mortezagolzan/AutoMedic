@@ -5,7 +5,7 @@ The [live demo](https://automedic.onrender.com) uses a free Render web service, 
 ```text
 Browser → Render container → Cloudflare Worker → D1
           coordinator (public)   fixed operations   bulletin, sessions, tasks
-          diagnosis, knowledge (loopback only)
+          diagnosis, knowledge, visualization (loopback only)
 ```
 
 The Worker accepts only the operations in [queries.py](../../services/queries.py). Each service signs in with a key derived from one shared secret and its own role, so Knowledge cannot read sessions and Diagnosis cannot read the coordinator's records. A scheduled job deletes expired sessions and tasks every 10 minutes.
