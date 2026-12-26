@@ -1,12 +1,16 @@
 import { createRoot } from "react-dom/client";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { answer, draft as part, type Answer } from "../../packages/contracts";
 import { urgent, emergency } from "../../packages/policy";
-import { SceneCard } from "../../visualization/viewer";
+import { Icon, SceneCard } from "../../visualization/viewer";
 import "./style.css";
 
-const example =
-  "I’m parked. My 2017 Hyundai Elantra 2.0 L shakes at idle. Steady light, P0302.";
+const examples = [
+  "I hear a grinding noise when I brake",
+  "My car is overheating",
+  "What does a thermostat do?",
+  "My steering wheel shakes on the highway",
+];
 const base = import.meta.env.VITE_API_BASE_URL;
 const api = base === "/" ? window.location.origin : base?.replace(/\/$/, "");
 const starting = "Starting AutoMedic. This can take about a minute…";
@@ -100,6 +104,64 @@ function typing(show: (text: string) => void) {
     stop,
   };
 }
+/** Plain reply lines. Lines that start with a dash become a list. */
+function Prose({ lines }: { lines: string[] }) {
+  const groups: (string | string[])[] = [];
+  for (const line of lines.map((l) => l.trim()).filter(Boolean)) {
+    const item = line.match(/^[-•]\s+(.*)/)?.[1];
+    const last = groups.at(-1);
+    if (item === undefined) groups.push(line);
+    else if (Array.isArray(last)) last.push(item);
+    else groups.push([item]);
+  }
+  return groups.map((g, i) =>
+    Array.isArray(g) ? (
+      <ul key={i}>
+        {g.map((item, j) => (
+          <li key={j}>{item}</li>
+        ))}
+      </ul>
+    ) : (
+      <p key={i}>{g}</p>
+    ),
+  );
+}
+// The text blocks of a reply up to its first card, and what follows.
+function split(reply: Answer) {
+  const card = reply.blocks.findIndex((b) => !("text" in b));
+  const words = reply.blocks.slice(0, card < 0 ? undefined : card);
+  return {
+    lines: words.flatMap((b) => ("text" in b ? b.text.split("\n") : [])),
+    rest: reply.blocks.slice(words.length),
+  };
+}
+/** What is happening now, or what went wrong. */
+const Status = ({ busy, text }: { busy: boolean; text: string }) => (
+  <div role="status" className={busy ? "busy" : ""}>
+    {text}
+  </div>
+);
+/** Dark by default. The choice is remembered in this browser. */
+function ThemeButton() {
+  const root = document.documentElement;
+  const [dark, setDark] = useState(root.dataset.theme === "dark");
+  function change() {
+    const theme = dark ? "light" : "dark";
+    root.dataset.theme = theme;
+    setDark(!dark);
+    try {
+      localStorage.setItem("theme", theme);
+    } catch {
+      // Storage is blocked. The choice lasts until the page closes.
+    }
+  }
+  const label = dark ? "Switch to light mode" : "Switch to dark mode";
+  return (
+    <button className="ghost" aria-label={label} title={label} onClick={change}>
+      <Icon name={dark ? "sun" : "moon"} />
+    </button>
+  );
+}
 type Entry = { question: string; writing?: string; reply?: Answer };
 function Chat() {
   const token = useRef("");
@@ -109,9 +171,40 @@ function Chat() {
   const [draft, setDraft] = useState("");
   const [status, setStatus] = useState("");
   const [busy, setBusy] = useState(false);
+  const [below, setBelow] = useState(false);
+  // A new message moves to the top once. After that the page never scrolls by itself,
+  // so nothing moves while the driver reads.
+  useLayoutEffect(() => {
+    if (!history.length) return;
+    const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    document
+      .querySelector("article:last-of-type")
+      ?.scrollIntoView({ block: "start", behavior: still ? "auto" : "smooth" });
+  }, [history.length]);
+  // Offer a way down when the end of a long chat is out of sight.
   useEffect(() => {
-    end.current?.scrollIntoView({ block: "nearest" });
-  }, [history, status]);
+    const seen = new IntersectionObserver(
+      ([e]) =>
+        setBelow(
+          !e.isIntersecting && e.boundingClientRect.top > innerHeight / 2,
+        ),
+      { rootMargin: "0px 0px -60px 0px" },
+    );
+    if (end.current) seen.observe(end.current);
+    return () => seen.disconnect();
+  }, []);
+  // The box grows with the message.
+  useLayoutEffect(() => {
+    const box = input.current;
+    if (!box) return;
+    box.style.height = "auto";
+    box.style.height = Math.min(box.scrollHeight, 200) + "px";
+  }, [draft]);
+  // On a phone, focusing would open the keyboard over the reply.
+  const refocus = () => {
+    if (matchMedia("(pointer: fine)").matches)
+      input.current?.focus({ preventScroll: true });
+  };
   useEffect(() => {
     if (!api) return;
     const timer = setTimeout(() => setStatus((s) => s || starting), 1000);
@@ -147,7 +240,7 @@ function Chat() {
       } catch {
         setStatus("Chat cleared here. Server cleanup could not be confirmed.");
       }
-    input.current?.focus();
+    refocus();
   }
   async function send() {
     const question = draft.trim();
@@ -159,9 +252,7 @@ function Chat() {
     setBusy(true);
     setDraft("");
     setHistory([...previous, { question }]);
-    setStatus(
-      urgent(question) ? emergency : "Checking your car and writing a reply…",
-    );
+    setStatus(urgent(question) ? emergency : "Thinking…");
     const typed = typing((writing) =>
       setHistory([...previous, { question, writing }]),
     );
@@ -171,8 +262,7 @@ function Chat() {
     try {
       await ready();
       clearTimeout(timer);
-      if (!urgent(question))
-        setStatus("Checking your car and writing a reply…");
+      if (!urgent(question)) setStatus("Thinking…");
       if (!token.current) {
         const r = await fetch(api + "/v1/sessions", {
           method: "POST",
@@ -212,13 +302,7 @@ function Chat() {
       retry.current = null;
       if (reply.model) {
         // Cards follow the words, so stop at the first one.
-        const words = reply.blocks.findIndex((b) => !("text" in b));
-        await typed.finish(
-          reply.blocks
-            .slice(0, words < 0 ? undefined : words)
-            .map((b) => ("text" in b ? b.text : ""))
-            .join("\n"),
-        );
+        await typed.finish(split(reply).lines.join("\n"));
       }
       typed.stop();
       setHistory([...previous, { question, reply }]);
@@ -236,43 +320,45 @@ function Chat() {
       typed.stop();
       clearTimeout(timer);
       setBusy(false);
-      input.current?.focus();
+      refocus();
     }
   }
+  const warning = !busy && urgent(draft);
   return (
     <>
       <header>
-        <div className="bar">
-          <strong>
-            <svg aria-hidden="true" viewBox="0 0 40 40">
-              <rect width="40" height="40" rx="12" fill="#08604e" />
-              <path
-                d="M6 22h7l4-11 6 18 4-10 2 3h5"
-                stroke="white"
-                strokeWidth="3"
-                fill="none"
-                strokeLinejoin="round"
-              />
-            </svg>
-            AutoMedic
-          </strong>
-          <button className="reset" disabled={busy} onClick={reset}>
-            Reset chat
+        <div className="brand">
+          <svg aria-hidden="true" viewBox="0 0 40 40">
+            <rect width="40" height="40" rx="11" fill="#0b5f4c" />
+            <path
+              d="M6 22h7l4-11 6 18 4-10 2 3h5"
+              stroke="white"
+              strokeWidth="3"
+              fill="none"
+              strokeLinejoin="round"
+            />
+          </svg>
+          AutoMedic
+        </div>
+        <div className="actions">
+          <ThemeButton />
+          <button
+            className="ghost"
+            aria-label="Reset chat"
+            disabled={busy || !history.length}
+            onClick={reset}
+          >
+            <Icon name="new" /> New chat
           </button>
         </div>
       </header>
-      <main>
-        <div className="mode">
-          AI car help <span>·</span> Official Canadian recalls
-        </div>
+      <main className={history.length ? "" : "empty"}>
         {!api ? (
-          <section>
+          <section className="intro">
             <h1>Static walkthrough</h1>
-            <p>{example}</p>
             <p>
-              With the coordinator connected, this example checks a conditional
-              US bulletin and suggests a question for your technician. Chat is
-              offline.
+              With the coordinator connected, this page answers car questions,
+              checks official recalls and shows parts in 3D. Chat is offline.
             </p>
           </section>
         ) : (
@@ -281,154 +367,165 @@ function Chat() {
               <section className="intro">
                 <h1>What’s happening with your car?</h1>
                 <p>
-                  Describe what you noticed while parked. Include your vehicle
-                  and any code you already have. Leave out personal details and
-                  your VIN.
+                  Describe a noise, smell, warning light or shake. AutoMedic
+                  explains the likely causes and shows you the parts.
                 </p>
-                <button
-                  className="example"
-                  onClick={() => {
-                    setDraft(example);
-                    input.current?.focus();
-                  }}
-                >
-                  <b>Try an example ↗</b>
-                  {example}
-                </button>
               </section>
             )}
             <div role="log" aria-label="Chat history">
-              {history.map(({ question, writing, reply }, i) => (
-                <article key={i}>
-                  <p className="driver">{question}</p>
-                  {writing && !reply && (
-                    <section aria-busy="true">
-                      <b>AutoMedic</b>
-                      {writing
-                        .split("\n")
-                        .map((line, j) => line.trim() && <p key={j}>{line}</p>)}
-                    </section>
-                  )}
-                  {reply && (
-                    <section
-                      className={reply.urgency === "urgent" ? "urgent" : ""}
-                    >
-                      <b>
-                        {reply.urgency === "urgent"
-                          ? "Immediate safety"
-                          : "AutoMedic"}
-                      </b>
-                      {reply.blocks.map((b, j) =>
-                        b.type === "source" ? (
-                          <a
-                            key={j}
-                            href={b.source.url + "#page=" + b.source.page}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="source"
-                          >
-                            <b>{b.source.title} ↗</b>
-                            <span>
-                              US technical bulletin · {b.source.issued} · page{" "}
-                              {b.source.page}
-                            </span>
-                            <span>
-                              {b.source.id} · {b.source.applicability}
-                            </span>
-                          </a>
-                        ) : b.type === "scene" ? (
-                          <SceneCard key={j} scene={b.scene} />
-                        ) : b.type === "note" ? (
-                          <div key={j} className="source note">
-                            <b>{b.note.title}</b>
-                            <span>General information, not a diagnosis</span>
-                            <p>Possible causes:</p>
-                            <ul>
-                              {b.note.causes.map((cause) => (
-                                <li key={cause}>{cause}</li>
-                              ))}
-                            </ul>
-                            <p>
-                              <strong>Safety:</strong> {b.note.stop}
-                            </p>
-                          </div>
-                        ) : b.type === "recall" ? (
-                          <div key={j} className="source recall">
+              {history.map(({ question, writing, reply }, i) => {
+                const { lines, rest } = reply
+                  ? split(reply)
+                  : { lines: writing?.split("\n") ?? [], rest: [] };
+                return (
+                  <article key={i}>
+                    <p className="driver">{question}</p>
+                    {(reply || writing) && (
+                      <section
+                        aria-busy={!reply}
+                        className={reply?.urgency === "urgent" ? "urgent" : ""}
+                      >
+                        {reply?.urgency === "urgent" ? (
+                          <b>Immediate safety</b>
+                        ) : (
+                          <span className="hidden">AutoMedic says:</span>
+                        )}
+                        <Prose lines={lines} />
+                        {rest.map((b, j) =>
+                          b.type === "source" ? (
                             <a
-                              href={b.recall.url}
+                              key={j}
+                              href={b.source.url + "#page=" + b.source.page}
                               target="_blank"
                               rel="noreferrer"
+                              className="source"
                             >
-                              <b>Transport Canada recall {b.recall.number} ↗</b>
+                              <b>{b.source.title} ↗</b>
+                              <span>
+                                US technical bulletin · {b.source.issued} · page{" "}
+                                {b.source.page}
+                              </span>
+                              <span>
+                                {b.source.id} · {b.source.applicability}
+                              </span>
                             </a>
-                            <span>
-                              {b.recall.component} · Issued {b.recall.issued} ·{" "}
-                              {b.recall.year} {b.recall.make} {b.recall.model} ·
-                              model and year match only
-                            </span>
-                            <details
-                              open={
-                                reply.blocks.filter((x) => x.type === "recall")
-                                  .length <= 3
-                              }
-                            >
-                              <summary>What the recall says</summary>
-                              <p>{b.recall.text}</p>
-                            </details>
-                            {reply.blocks[j + 1]?.type !== "recall" && (
-                              <>
-                                {b.recall.vinCheckUrl ? (
-                                  <a
-                                    href={b.recall.vinCheckUrl}
-                                    target="_blank"
-                                    rel="noreferrer"
-                                  >
-                                    Check your VIN on the manufacturer’s site ↗
-                                  </a>
-                                ) : (
+                          ) : b.type === "scene" ? (
+                            <SceneCard key={j} scene={b.scene} />
+                          ) : b.type === "note" ? (
+                            <div key={j} className="source note">
+                              <b>{b.note.title}</b>
+                              <span>General information, not a diagnosis</span>
+                              <p>Possible causes:</p>
+                              <ul>
+                                {b.note.causes.map((cause) => (
+                                  <li key={cause}>{cause}</li>
+                                ))}
+                              </ul>
+                              <p>
+                                <strong>Safety:</strong> {b.note.stop}
+                              </p>
+                            </div>
+                          ) : b.type === "recall" ? (
+                            <div key={j} className="source recall">
+                              <a
+                                href={b.recall.url}
+                                target="_blank"
+                                rel="noreferrer"
+                              >
+                                <b>
+                                  Transport Canada recall {b.recall.number} ↗
+                                </b>
+                              </a>
+                              <span>
+                                {b.recall.component} · Issued {b.recall.issued}{" "}
+                                · {b.recall.year} {b.recall.make}{" "}
+                                {b.recall.model} · model and year match only
+                              </span>
+                              <details
+                                open={
+                                  rest.filter((x) => x.type === "recall")
+                                    .length <= 3
+                                }
+                              >
+                                <summary>What the recall says</summary>
+                                <p>{b.recall.text}</p>
+                              </details>
+                              {rest[j + 1]?.type !== "recall" && (
+                                <>
+                                  {b.recall.vinCheckUrl ? (
+                                    <a
+                                      href={b.recall.vinCheckUrl}
+                                      target="_blank"
+                                      rel="noreferrer"
+                                    >
+                                      Check your VIN on the manufacturer’s site
+                                      ↗
+                                    </a>
+                                  ) : (
+                                    <span>
+                                      A {b.recall.make} dealer can check your
+                                      VIN.
+                                    </span>
+                                  )}
                                   <span>
-                                    A {b.recall.make} dealer can check your VIN.
+                                    Contains information licensed under the Open
+                                    Government Licence – Canada.
                                   </span>
-                                )}
-                                <span>
-                                  Contains information licensed under the Open
-                                  Government Licence – Canada.
-                                </span>
-                              </>
-                            )}
-                          </div>
-                        ) : (
-                          <p key={j}>{b.text}</p>
-                        ),
-                      )}
-                      {reply.steps.length > 0 && (
-                        <details className="activity">
-                          <summary>How this was answered</summary>
-                          <ol>
-                            {reply.steps.map((s, j) => (
-                              <li key={j}>
-                                <b>{s.name}</b> {s.result} <i>{s.ms} ms</i>
-                              </li>
-                            ))}
-                          </ol>
-                        </details>
-                      )}
-                      {reply.model && (
-                        <small className="writer">
-                          Written by AI ({reply.model}).
-                          {reply.blocks.some((b) => b.type === "recall") &&
-                            " Recall cards come from Transport Canada."}
-                        </small>
-                      )}
-                    </section>
-                  )}
-                </article>
-              ))}
+                                </>
+                              )}
+                            </div>
+                          ) : (
+                            <p key={j}>{b.text}</p>
+                          ),
+                        )}
+                        {reply && reply.steps.length > 0 && (
+                          <details className="activity">
+                            <summary>How this was answered</summary>
+                            <ol>
+                              {reply.steps.map((s, j) => (
+                                <li key={j}>
+                                  <span>{s.name}</span>
+                                  <span>{s.result}</span>
+                                  <span>{s.ms} ms</span>
+                                </li>
+                              ))}
+                            </ol>
+                          </details>
+                        )}
+                      </section>
+                    )}
+                    {i === history.length - 1 && !writing && !reply && (
+                      <Status busy={busy} text={status} />
+                    )}
+                  </article>
+                );
+              })}
             </div>
-            <div role="status" ref={end}>
-              {urgent(draft) ? emergency : status}
-            </div>
+            {!(history.length && !history.at(-1)!.reply) && (
+              <Status busy={!history.length && !!status} text={status} />
+            )}
+            <div ref={end} />
             <footer>
+              {below && (
+                <button
+                  type="button"
+                  className="down"
+                  aria-label="Go to the latest reply"
+                  onClick={() =>
+                    end.current?.scrollIntoView({
+                      block: "end",
+                      behavior: "smooth",
+                    })
+                  }
+                >
+                  <Icon name="down" />
+                </button>
+              )}
+              {warning && (
+                <p role="alert" className="urgent">
+                  {emergency}
+                </p>
+              )}
               <form
                 onSubmit={(e) => {
                   e.preventDefault();
@@ -439,8 +536,8 @@ function Chat() {
                   aria-label="Message"
                   ref={input}
                   maxLength={1000}
-                  rows={2}
-                  placeholder="Describe a symptom or reply…"
+                  rows={1}
+                  placeholder="Describe what your car is doing"
                   value={draft}
                   onChange={(e) => setDraft(e.target.value)}
                   onKeyDown={(e) => {
@@ -454,10 +551,31 @@ function Chat() {
                     }
                   }}
                 />
-                <button type="submit" disabled={busy || !draft.trim()}>
-                  Send ↑
+                <button
+                  type="submit"
+                  className="send"
+                  aria-label="Send message"
+                  disabled={busy || !draft.trim()}
+                >
+                  <Icon name="up" />
                 </button>
               </form>
+              {!history.length && (
+                <div className="examples">
+                  {examples.map((text) => (
+                    <button
+                      key={text}
+                      type="button"
+                      onClick={() => {
+                        setDraft(text);
+                        input.current?.focus();
+                      }}
+                    >
+                      {text}
+                    </button>
+                  ))}
+                </div>
+              )}
               <small>
                 Use only while parked. Replies are written by AI through Groq
                 and can be wrong. Leave out personal details.
@@ -469,4 +587,5 @@ function Chat() {
     </>
   );
 }
+
 createRoot(document.getElementById("root")!).render(<Chat />);

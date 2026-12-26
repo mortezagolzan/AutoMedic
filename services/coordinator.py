@@ -367,7 +367,8 @@ async def guard(request: Request, call_next):
     if request.url.path == "/health" or request.url.path.startswith("/AutoMedic/"):
         response = await call_next(request)
         response.headers["Content-Security-Policy"] = (
-            "default-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
+            # A 3D view that rests is shown as a data: picture.
+            "default-src 'self'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
         )
         response.headers["X-Content-Type-Options"] = "nosniff"
         response.headers["Referrer-Policy"] = "no-referrer"

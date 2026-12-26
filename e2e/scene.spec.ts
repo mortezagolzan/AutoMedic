@@ -8,7 +8,8 @@ async function send(page: Page, text: string) {
 // Test machines draw 3D without a graphics card, which is slow.
 test.describe.configure({ timeout: 120_000 });
 const expect = baseExpect.configure({ timeout: 30_000 });
-const canvas = (page: Page) => page.locator(".scene canvas");
+const canvases = (page: Page) => page.locator(".scene canvas");
+const canvas = (page: Page) => canvases(page).last();
 const read = (page: Page) =>
   canvas(page).evaluate((c) => ({ ...(c as HTMLCanvasElement).dataset }));
 
@@ -58,7 +59,7 @@ test("Brake view: the wheel and disc turn together while the caliper stays", asy
   expect(errors).toEqual([]);
 });
 
-test("Ignition view lifts the coil, and only one view runs at a time", async ({
+test("Ignition view lifts the coil, and the earlier view stays open", async ({
   page,
 }) => {
   await page.goto("./");
@@ -67,16 +68,18 @@ test("Ignition view lifts the coil, and only one view runs at a time", async ({
   await send(page, "Show me where the spark plug is.");
   await expect(canvas(page)).toHaveAttribute("data-lifted", "2.00");
   await expect(canvas(page)).toBeInViewport({ ratio: 0.95 });
-  await expect(canvas(page)).toHaveCount(1);
-  await page.getByRole("button", { name: /^Open the 3D view/ }).click();
-  await expect(page.locator('[data-assembly="brakes"] canvas')).toBeVisible();
-  await expect(canvas(page)).toHaveCount(1);
+  await expect(canvases(page)).toHaveCount(2);
+  const brakes = page.locator('[data-assembly="brakes"]');
+  await brakes.scrollIntoViewIfNeeded();
+  await expect(brakes.locator("canvas")).toBeVisible();
+  await expect(brakes.getByRole("button", { name: "Pause" })).toBeEnabled();
+  await expect(canvases(page)).toHaveCount(2);
   await page.getByText("How this was answered").last().click();
   await expect(
     page.getByText("Visualization agent (A2A)").last(),
   ).toBeVisible();
   await page.getByRole("button", { name: "Reset chat" }).click();
-  await expect(canvas(page)).toHaveCount(0);
+  await expect(canvases(page)).toHaveCount(0);
 });
 
 test("Reduced motion starts still, at the part", async ({ page }, info) => {
@@ -131,6 +134,13 @@ test("Every assembly opens, moves and shows each of its parts", async ({
       .poll(async () => (await read(page)).phase, { timeout: 30_000 })
       .not.toBe(before);
   }
-  await expect(canvas(page)).toHaveCount(1);
+  // Only a few run at once. The first one wakes again when it is scrolled to.
+  expect(await canvases(page).count()).toBeLessThanOrEqual(4);
+  const oldest = page.locator(".scene").first();
+  await expect(oldest.locator("canvas")).toHaveCount(0);
+  await expect(oldest.locator("img")).toHaveCount(1);
+  await oldest.scrollIntoViewIfNeeded();
+  await expect(oldest.locator("canvas")).toBeVisible();
+  await expect.poll(() => canvases(page).count()).toBeLessThanOrEqual(4);
   expect(errors).toEqual([]);
 });

@@ -1,5 +1,6 @@
 import { test, expect } from "@playwright/test";
 import cases from "../tests/cases.json" with { type: "json" };
+import registry from "../visualization/component-registry.json" with { type: "json" };
 test("Chat, follow-up, source, reset and urgent interruption", async ({
   page,
 }, info) => {
@@ -10,8 +11,9 @@ test("Chat, follow-up, source, reset and urgent interruption", async ({
   );
   await page.goto("./");
   const input = page.getByRole("textbox", { name: "Message" });
-  await page.getByRole("button", { name: /Try an example/ }).click();
-  await expect(input).toHaveValue(/P0302/);
+  await page.getByRole("button", { name: /grinding noise/ }).click();
+  await expect(input).toHaveValue(/grinding noise/);
+  await input.fill(cases[0].turns[0]);
   await input.press("Enter");
   const source = page.getByRole("link", { name: /20-FL-001H/ });
   await expect(source).toHaveAttribute(
@@ -65,7 +67,7 @@ test("Wake once on demand and show safety guidance before the service responds",
   await expect(page.getByRole("status")).toContainText("Starting AutoMedic");
   const input = page.getByRole("textbox", { name: "Message" });
   await input.fill(cases[3].turns[0]);
-  await expect(page.getByRole("status")).toContainText("Avoid further driving");
+  await expect(page.getByRole("alert")).toContainText("Avoid further driving");
   await input.press("Enter");
   await expect(page.getByText("Immediate safety")).toBeVisible({
     timeout: 15000,
@@ -179,7 +181,7 @@ test("Give general help for an everyday problem", async ({ page }) => {
   });
 });
 
-test("Say when AI wrote the reply", async ({ page }) => {
+test("Name the model only in the details", async ({ page }) => {
   await page.route("**/v1/chat", async (route) => {
     const { turnId } = route.request().postDataJSON();
     await route.fulfill({
@@ -202,7 +204,8 @@ test("Say when AI wrote the reply", async ({ page }) => {
   await input.fill("My AC blows warm air");
   await input.press("Enter");
   await expect(page.getByText("When does it happen?")).toBeVisible();
-  await expect(page.getByText(/Written by AI \(gpt-oss-120b\)/)).toBeVisible();
+  await expect(page.getByText(/gpt-oss-120b/)).toHaveCount(0);
+  await expect(page.getByText(/written by AI through Groq/)).toBeVisible();
 });
 
 test("Drop a half-written reply when the stream breaks", async ({ page }) => {
@@ -270,12 +273,12 @@ test("Show the reply while it is still being written", async ({ page }) => {
   await expect(
     page.getByText("First sentence.", { exact: true }),
   ).toBeVisible();
-  await expect(page.getByText(/Written by AI/)).toHaveCount(0);
+  await expect(page.locator('section[aria-busy="true"]')).toHaveCount(1);
   await page.evaluate(() => (window as unknown as { finish(): void }).finish());
   await expect(
     page.getByText("First sentence. Second sentence."),
   ).toBeVisible();
-  await expect(page.getByText(/Written by AI/)).toBeVisible();
+  await expect(page.locator('section[aria-busy="true"]')).toHaveCount(0);
   await expect(page.getByText("First sentence.", { exact: true })).toHaveCount(
     0,
   );
@@ -318,7 +321,6 @@ for (const motion of ["no-preference", "reduce"] as const)
     const input = page.getByRole("textbox", { name: "Message" });
     await input.fill("My AC blows warm air");
     await input.press("Enter");
-    await expect(page.getByText(/Written by AI/)).toBeVisible();
     await expect(page.getByText(text)).toBeVisible();
     const steps = await page.evaluate(
       () => (window as unknown as { seen: Set<string> }).seen.size,
@@ -326,3 +328,72 @@ for (const motion of ["no-preference", "reduce"] as const)
     if (motion === "reduce") expect(steps).toBe(1);
     else expect(steps).toBeGreaterThan(20);
   });
+
+test("The page stays where the driver is reading while a reply arrives", async ({
+  page,
+}) => {
+  const text = Array.from({ length: 60 }, (_, i) => `word${i}`).join(" ");
+  const { assembly, name, text: about } = registry.thermostat;
+  await page.route("**/v1/chat", (route) => {
+    const turnId = route.request().postDataJSON().turnId;
+    return route.fulfill({
+      headers: { "Access-Control-Allow-Origin": "*" },
+      json: {
+        turnId,
+        traceId: turnId,
+        status: "completed",
+        urgency: "unknown",
+        blocks: [
+          { type: "text", text },
+          {
+            type: "scene",
+            scene: {
+              assembly,
+              focus: "thermostat",
+              name,
+              text: about,
+              highlight: [],
+              illustrative: true,
+            },
+          },
+          { type: "question", text: "When does it happen?" },
+        ],
+      },
+    });
+  });
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.goto("./");
+  const input = page.getByRole("textbox", { name: "Message" });
+  for (const turn of [1, 2]) {
+    await input.fill(`Question ${turn}`);
+    await input.press("Enter");
+    const reply = page.locator("article").last();
+    await expect(reply.getByText(/word5 /)).toBeVisible();
+    // The question has moved to the top by now. Nothing may move after that.
+    await page.waitForTimeout(700);
+    const at = await page.evaluate(() => scrollY);
+    await expect(reply.getByText("When does it happen?")).toBeAttached();
+    await expect(reply.locator("canvas")).toBeAttached({ timeout: 30_000 });
+    await page.waitForTimeout(500);
+    expect(await page.evaluate(() => scrollY)).toBe(at);
+    await expect(reply.getByText(`Question ${turn}`)).toBeInViewport();
+  }
+});
+
+test("Dark by default, and a switch to light is remembered", async ({
+  page,
+}) => {
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  const shade = () =>
+    page.evaluate(() => getComputedStyle(document.body).backgroundColor);
+  await page.goto("./");
+  expect(await shade()).toBe("rgb(33, 33, 33)");
+  await page.getByRole("button", { name: "Switch to light mode" }).click();
+  expect(await shade()).toBe("rgb(255, 255, 255)");
+  await page.reload();
+  expect(await shade()).toBe("rgb(255, 255, 255)");
+  await page.getByRole("button", { name: "Switch to dark mode" }).click();
+  expect(await shade()).toBe("rgb(33, 33, 33)");
+  expect(errors).toEqual([]);
+});

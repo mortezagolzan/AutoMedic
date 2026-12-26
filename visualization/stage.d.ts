@@ -8,6 +8,8 @@ export type Stage = {
   /** The label for its short demonstration, if it has one. */
   demo?: string;
   open(part: Part): void;
+  stay(part: Part): void;
+  picture(): string;
   show(part: Part): void;
   act(): void;
   toggle(): void;
@@ -22,6 +24,7 @@ export function createStage(
   options: {
     highlight: Part[];
     reduced: boolean;
+    paused?: boolean;
     onPart(part: Part): void;
     onPause(paused: boolean): void;
     onLabel(at: { x: number; y: number } | null): void;
