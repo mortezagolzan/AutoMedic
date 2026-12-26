@@ -4,6 +4,7 @@ review/
 test-results/
 .wrangler/
 .env*
+!.env.example
 .dev.vars*
 
 .venv/

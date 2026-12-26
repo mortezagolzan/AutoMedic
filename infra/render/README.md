@@ -32,6 +32,8 @@ Create a **Web Service** from an **Existing Image** on the **Free** instance typ
 | `D1_GATEWAY_KEY`  | The same secret as the Worker, entered in Render                                                       |
 | `GROQ_API_KEY`    | A Groq key from a free account with no card, entered in Render. Without it the chat uses fixed answers |
 
+`GROQ_MODELS`, `SESSION_MINUTES` and `CHAT_HISTORY` are optional. [.env.example](../../.env.example) explains them.
+
 Render supplies `PORT` and `RENDER_EXTERNAL_URL`. Leave the Docker command empty.
 
 ## Update and roll back

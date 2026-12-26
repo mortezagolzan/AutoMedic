@@ -147,6 +147,8 @@ npm ci
 npm start
 ```
 
+Settings are read from a private `.env` file with [python-dotenv](https://pypi.org/project/python-dotenv/). Run `cp .env.example .env` and edit it. [.env.example](.env.example) explains each setting. The keys that the services use between themselves are not there, because every start makes new ones.
+
 Open [the local chat](http://127.0.0.1:4173/AutoMedic/). The web server uses port 4173 and the APIs use 8790–8795. Stop with Ctrl+C. To check everything with the fixture, stop the demo first, install Chromium with `npx playwright install chromium --only-shell` and run `npm run check`.
 
 The default demo uses the in-memory fixture. To open a verified file instead, run the following once with a new filename, then use the second command for later starts.

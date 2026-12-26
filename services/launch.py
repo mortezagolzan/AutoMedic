@@ -11,7 +11,12 @@ import time
 from contextlib import contextmanager
 from secrets import token_urlsafe
 
+from dotenv import load_dotenv
+
 from services.common import ROOT
+
+# Settings that are not secret, so every service may read them.
+SETTINGS = ("SESSION_MINUTES", "CHAT_HISTORY", "WEB_PORT")
 
 
 def port():
@@ -37,7 +42,7 @@ def stack(
     ports = (
         [port() for _ in range(6)]
         if test and not fixed
-        else [8790, 8791, 8792, 8793, 8794, 8795]
+        else [int(os.getenv("API_PORT") or 8790) + n for n in range(6)]
     )
     if render:
         ports[0] = int(os.getenv("PORT", "10000"))
@@ -52,7 +57,16 @@ def stack(
     base = {
         k: v
         for k, v in os.environ.items()
-        if k in ("PATH", "HOME", "TMPDIR", "LANG", "SYSTEMROOT", "TEST_BUDGET_FACTOR")
+        if k
+        in (
+            "PATH",
+            "HOME",
+            "TMPDIR",
+            "LANG",
+            "SYSTEMROOT",
+            "TEST_BUDGET_FACTOR",
+            *SETTINGS,
+        )
     }
     base.update(LANGSMITH_TRACING="false", LANGCHAIN_TRACING_V2="false")
     if trace:
@@ -60,7 +74,7 @@ def stack(
     # Only Diagnosis receives the Groq key.
     writer = {k: v for k, v in (groq or {}).items() if v}
     if render:
-        writer = {"GROQ_API_KEY": os.getenv("GROQ_API_KEY", "").strip()}
+        writer = groq_settings()
     mode = "sqlite" if evidence_db is not None else "fixture"
     storage = {"EVIDENCE_DB": str(evidence_db)} if evidence_db is not None else {}
     workers = [
@@ -205,14 +219,9 @@ def stack(
                 job.wait()
 
 
-def groq_key():
-    """Read the key for a local demo from the environment or the private .env file."""
-    if key := os.getenv("GROQ_API_KEY"):
-        return key.strip()
-    path = ROOT / ".env"
-    lines = path.read_text().splitlines() if path.exists() else []
-    found = [x.split("=", 1)[1] for x in lines if x.startswith("GROQ_API_KEY=")]
-    return found[-1].strip() if found else ""
+def groq_settings():
+    found = {k: os.getenv(k, "").strip() for k in ("GROQ_API_KEY", "GROQ_MODELS")}
+    return {k: v for k, v in found.items() if v}
 
 
 def main():
@@ -224,11 +233,14 @@ def main():
                 time.sleep(0.5)
             raise RuntimeError("A service exited")
     test = "--preview" in sys.argv
+    if not test:
+        # A name that is already set in the shell wins. Tests never read this file.
+        load_dotenv(ROOT / ".env")
     with stack(
         test=test,
         fixed=True,
-        evidence_db=None if test else os.getenv("EVIDENCE_DB"),
-        groq=None if test else {"GROQ_API_KEY": groq_key()},
+        evidence_db=None if test else os.getenv("EVIDENCE_DB") or None,
+        groq=None if test else groq_settings(),
     ) as config:
         print("Evidence source:", config["mode"], flush=True)
         env = {
@@ -246,7 +258,7 @@ def main():
                 "--host",
                 "127.0.0.1",
                 "--port",
-                "4173",
+                "4173" if test else os.getenv("WEB_PORT") or "4173",
                 "--strictPort",
             ]
         )

@@ -149,6 +149,16 @@ def test_a_first_danger_message_shows_no_shops(chat):
     assert lists(ask(config, "no brakes!", "mechanic in toronto?"))
 
 
+def test_the_city_can_be_asked_for_under_a_warning(chat):
+    config, groq, says = chat
+    says(shops="ask", danger=True, question="Which city are you in?")
+    answer = ask(config, "no brakes! find me a mechanic")
+    assert answer["urgency"] == "urgent"
+    assert answer["needs"] == "city"
+    ask(config, "no brakes! find me a mechanic", "Toronto")
+    assert "already seen the warning" in groq.seen[-1][1]["messages"][-2]["content"]
+
+
 def test_prices_and_shops_come_together(chat):
     config, _, says = chat
     told = "The prices below are made up. The shops below are not rated, so call first."

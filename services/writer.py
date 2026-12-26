@@ -26,7 +26,13 @@ from services.policy import EMERGENCY, shop_plan, sold, table
 
 URL = "https://api.groq.com/openai/v1/chat/completions"
 # Each model has its own free daily limit. The reply names the one that wrote it.
-MODELS = ("openai/gpt-oss-120b", "openai/gpt-oss-20b")
+MODELS = tuple(
+    name.strip()
+    for name in (
+        os.getenv("GROQ_MODELS") or "openai/gpt-oss-120b,openai/gpt-oss-20b"
+    ).split(",")
+    if name.strip()
+)
 RULES = """You are AutoMedic, a friendly car helper for drivers in Canada. You chat in plain \
 English with someone who is not a mechanic.
 
@@ -107,8 +113,9 @@ stop driving above your reply, so do not repeat it. Your reply still answers the
 probably wrong and how that causes what they notice, what they can look at while parked, and what \
 to tell the mechanic or tow driver. Never suggest driving any further, not even slowly or to a \
 shop, and no tricks to keep going.
-- Say no for wear and noises that only need a check soon, such as burning oil or blue exhaust \
-smoke with no other sign of danger, for general questions, and for a danger that is over.
+- Say no for wear and noises that only need a check soon, such as grinding, squealing or scraping \
+brakes on a car that still stops normally, or burning oil or blue exhaust smoke with no other sign \
+of danger, for general questions, and for a danger that is over.
 - If "warned" in DATA is true, the driver has already seen the warning in this chat. Then say yes \
 only for a new danger or one that is getting worse, never for a follow-up, a request to see a part \
 or a price question. Just help, and still never suggest driving the car.
@@ -276,6 +283,11 @@ ONLY_SAID = """
 
 You suggested checks earlier, but the driver has not said they did them. Never claim they checked, \
 saw or ruled out anything their own messages do not say."""
+WARNED = """
+
+REMINDER: The driver has already seen the warning. DANGER is no, unless their next message itself \
+reports a new danger or says it is getting worse. Naming a city or car, or asking about a price, \
+shop or part, is always DANGER: no."""
 DRIVE_REMINDER = """
 
 REMINDER: The driver asks about driving. Answer that first: you cannot judge it from a \
@@ -550,6 +562,8 @@ def prompt(text, history, data):
             lines.append({"role": "assistant", "content": said})
     facts = json.dumps(data, ensure_ascii=False, separators=(",", ":"))
     note = "DATA for the next message:\n" + facts + ONLY_SAID
+    if data.get("warned"):
+        note += WARNED
     if DRIVE.search(text):
         note += DRIVE_REMINDER
     lines.append({"role": "system", "content": note})

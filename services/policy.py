@@ -119,9 +119,11 @@ def shop_plan(city, danger, history):
     """Whether to "show" repair shops, "ask" for the city, "wait" for safety or None."""
     if not city:
         return None
+    if city.lower() == "ask":
+        return "ask"
     if danger and not any(h.danger for h in history):
         return "wait"
-    return "ask" if city.lower() == "ask" else "show"
+    return "show"
 
 
 GARAGE = re.compile(

@@ -89,7 +89,10 @@ async def lifespan(app):
 
 
 app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
-origins = [os.getenv("PUBLIC_ORIGIN", "http://127.0.0.1:4173")]
+origins = [
+    os.getenv("PUBLIC_ORIGIN")
+    or "http://127.0.0.1:" + (os.getenv("WEB_PORT") or "4173")
+]
 if os.getenv("SERVE_WEB"):
     from fastapi.responses import RedirectResponse
     from fastapi.staticfiles import StaticFiles

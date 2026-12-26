@@ -44,8 +44,9 @@ MAP_SEARCH = "https://www.google.com/maps/search/?api=1&query="
 SEED = json.loads((ROOT / "data/bulletin.json").read_text())
 NOTES = {n["id"]: n for n in json.loads((ROOT / "data/notes.json").read_text())}
 MOST_RECALLS = 40
-HISTORY = 8
-TTL = 1800
+# These two can be set in .env. See .env.example.
+HISTORY = min(20, max(2, int(os.getenv("CHAT_HISTORY") or 8)))
+TTL = 60 * min(1440, max(1, int(os.getenv("SESSION_MINUTES") or 30)))
 TLS = ssl.create_default_context()
 
 
