@@ -1,0 +1,106 @@
+import { test, expect } from "@playwright/test";
+import cases from "../tests/cases.json" with { type: "json" };
+test("Chat, follow-up, source, reset and urgent interruption", async ({
+  page,
+}, info) => {
+  await page.route("**/*", (route) =>
+    new URL(route.request().url()).hostname === "127.0.0.1"
+      ? route.continue()
+      : route.abort(),
+  );
+  await page.goto("./");
+  const input = page.getByRole("textbox", { name: "Message" });
+  await page.getByRole("button", { name: /Try an example/ }).click();
+  await expect(input).toHaveValue(/P0302/);
+  await input.press("Enter");
+  const source = page.getByRole("link", { name: /20-FL-001H/ });
+  await expect(source).toHaveAttribute(
+    "href",
+    "https://static.nhtsa.gov/odi/tsbs/2020/MC-10172218-0001.pdf#page=1",
+  );
+  await expect(
+    page.getByText(/Canadian applicability unverified/),
+  ).toBeVisible();
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  ).toBe(true);
+  await page.screenshot({
+    path: "review/" + info.project.name + ".png",
+    fullPage: true,
+  });
+  const reset = page.getByRole("button", { name: "Reset chat" });
+  await reset.click();
+  await expect(source).toHaveCount(0);
+  async function send(text: string) {
+    await input.fill(text);
+    await page.getByRole("button", { name: /Send/ }).click();
+  }
+  await send(cases[1].turns[0]);
+  await expect(page.getByText(/What engine size/)).toBeVisible();
+  await send(cases[1].turns[1]);
+  await expect(source).toBeVisible();
+  await reset.click();
+  await send(cases[3].turns[0]);
+  await expect(page.getByText("Immediate safety")).toBeVisible();
+  await expect(source).toHaveCount(0);
+});
+
+test("Wake once on demand and show safety guidance before the service responds", async ({
+  page,
+}) => {
+  let calls = 0;
+  await page.route("**/health", async (route) => {
+    if (++calls === 1)
+      return route.fulfill({
+        status: 200,
+        contentType: "text/html",
+        headers: { "Access-Control-Allow-Origin": "*" },
+        body: "Starting",
+      });
+    await route.continue();
+  });
+  await page.goto("./");
+  await expect(page.getByRole("status")).toContainText("Starting AutoMedic");
+  const input = page.getByRole("textbox", { name: "Message" });
+  await input.fill(cases[3].turns[0]);
+  await expect(page.getByRole("status")).toContainText("Avoid further driving");
+  await input.press("Enter");
+  await expect(page.getByText("Immediate safety")).toBeVisible({
+    timeout: 15000,
+  });
+  expect(calls).toBeGreaterThan(1);
+});
+
+test("Recover when a readiness request stalls", async ({ page }) => {
+  let calls = 0;
+  await page.route("**/health", async (route) => {
+    // Never answer the first request.
+    if (++calls > 1) await route.continue();
+  });
+  await page.goto("./");
+  const input = page.getByRole("textbox", { name: "Message" });
+  await input.fill(cases[1].turns[0]);
+  await input.press("Enter");
+  await expect(page.getByRole("status")).toContainText("Starting AutoMedic");
+  await expect(page.getByText(/What engine size/)).toBeVisible({
+    timeout: 20000,
+  });
+});
+
+test("Chat when an extension blocks the readiness check", async ({ page }) => {
+  await page.route("**/health", (route) => route.abort("blockedbyclient"));
+  await page.goto("./");
+  const input = page.getByRole("textbox", { name: "Message" });
+  await input.fill(cases[1].turns[0]);
+  await input.press("Enter");
+  await expect(page.getByText(/What engine size/)).toBeVisible({
+    timeout: 10000,
+  });
+  await input.fill(cases[1].turns[1]);
+  await input.press("Enter");
+  await expect(page.getByRole("link", { name: /20-FL-001H/ })).toBeVisible();
+  await page.getByRole("button", { name: "Reset chat" }).click();
+  await expect(page.getByText(/What engine size/)).toHaveCount(0);
+});

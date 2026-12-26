@@ -1,0 +1,115 @@
+name: M1
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: m1-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    env:
+      VITE_API_BASE_URL: http://127.0.0.1:8790
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: "3.11.14"
+      - name: Install Python dependencies
+        run: |
+          python -m venv .venv
+          .venv/bin/python -m pip install -r requirements.txt
+          .venv/bin/python -m pip check
+      - run: npm ci --no-audit --no-fund
+      - run: npm run format:check
+      - run: npm run typecheck
+      - run: npm run build
+      - name: Check protocols and acceptance cases A01–A06
+        run: npm test
+      - run: npx playwright install chromium --only-shell
+      - run: npm run e2e
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: m1-review
+          path: |
+            review/*-fixture.json
+            review/*-sqlite.json
+            review/desktop.png
+            review/mobile.png
+          retention-days: 3
+  render:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    env:
+      VITE_API_BASE_URL: /
+      M1_COMPOSE: "1"
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+      - name: Build Render image and D1 gateway
+        run: |
+          npm ci --no-audit --no-fund
+          npm run build
+          python3 -m infra.render.build
+          docker build -f infra/api.Dockerfile -t automedic-api:local .
+          docker build -f infra/render.Dockerfile -t automedic-render:ci .
+          test "$(docker inspect --format '{{.Architecture}}' automedic-render:ci)" = amd64
+      - name: Test restart and browser chat with the D1 emulator
+        run: |
+          npm install -g wrangler@4.59.0 --no-audit --no-fund
+          npx playwright install chromium --only-shell
+          bash infra/render/check.sh
+      - if: failure()
+        run: |
+          docker logs --tail 50 automedic || true
+          tail -40 "$RUNNER_TEMP/worker.log" || true
+      - name: Save tested image
+        run: docker save automedic-render:ci | gzip -1 > "$RUNNER_TEMP/render.tar.gz"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: render-image
+          retention-days: 1
+          compression-level: 0
+          path: ${{ runner.temp }}/render.tar.gz
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: d1-gateway
+          retention-days: 3
+          path: infra/render/dist/
+  publish:
+    needs: [check, render]
+    if: github.repository == 'mortezagolzan/AutoMedic' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    permissions:
+      actions: read
+      packages: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      IMAGE: ghcr.io/mortezagolzan/automedic
+      REVISION: ${{ github.event.pull_request.head.sha || github.sha }}
+    steps:
+      - name: Publish the exact image that passed the render job
+        run: |
+          gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name render-image
+          gunzip -c render.tar.gz | docker load
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker tag automedic-render:ci "$IMAGE:$REVISION"
+          docker push "$IMAGE:$REVISION"

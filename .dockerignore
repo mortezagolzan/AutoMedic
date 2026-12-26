@@ -1,0 +1,11 @@
+**
+!requirements.txt
+!services/
+!services/*.py
+!data/
+!data/*.sql
+!data/bulletin.json
+!apps/
+!apps/web/
+!apps/web/dist/
+!apps/web/dist/**

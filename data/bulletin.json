@@ -1,0 +1,26 @@
+{
+  "id": "HMA-20-FL-001H-P1",
+  "kind": "bulletin",
+  "title": "Hyundai 20-FL-001H",
+  "url": "https://static.nhtsa.gov/odi/tsbs/2020/MC-10172218-0001.pdf",
+  "page": 1,
+  "issued": "2020-02",
+  "observedAt": "2026-12-25",
+  "market": "US",
+  "applicability": "conditional",
+  "vehicle": {
+    "year": 2017,
+    "make": "Hyundai",
+    "model": "Elantra",
+    "platforms": ["AD", "ADA"],
+    "engine": "2.0 L"
+  },
+  "codes": ["P0300", "P0301", "P0302", "P0303", "P0304"],
+  "summary": "For certain vehicles with specified misfire codes, Hyundai describes engine controller software work and coil inspection. Replacement depends on inspection.",
+  "limits": [
+    "Canadian applicability unverified",
+    "Check for superseding information before live use",
+    "Does not establish component failure"
+  ],
+  "usage": "Original factual summary and source link for a regression test. No source PDF bundled."
+}

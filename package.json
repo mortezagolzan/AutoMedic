@@ -1,0 +1,35 @@
+{
+  "name": "automedic",
+  "private": true,
+  "type": "module",
+  "version": "0.1.0",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "format:check": "prettier --check . && .venv/bin/ruff format --check services tests && .venv/bin/ruff check services tests",
+    "typecheck": "tsc --noEmit",
+    "build": "vite build apps/web --base=/AutoMedic/",
+    "test": ".venv/bin/python -m pytest -v",
+    "e2e": "playwright test",
+    "start": ".venv/bin/python -m services.launch",
+    "check": "npm run format:check && npm run typecheck && VITE_API_BASE_URL=http://127.0.0.1:8790 npm run build && npm test && npm run e2e",
+    "dev": "vite apps/web --base=/AutoMedic/ --host 127.0.0.1 --port 4173 --strictPort"
+  },
+  "dependencies": {
+    "react": "19.2.4",
+    "react-dom": "19.2.4",
+    "zod": "4.3.6"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.59.1",
+    "@types/node": "22.19.11",
+    "@types/react": "19.2.14",
+    "@types/react-dom": "19.2.3",
+    "prettier": "3.8.1",
+    "typescript": "5.9.3",
+    "vite": "7.3.2",
+    "vitest": "4.0.18"
+  }
+}

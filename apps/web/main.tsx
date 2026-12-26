@@ -1,0 +1,311 @@
+import { createRoot } from "react-dom/client";
+import { useEffect, useRef, useState } from "react";
+import { answer, type Answer } from "../../packages/contracts";
+import { urgent, emergency } from "../../packages/policy";
+import "./style.css";
+
+const example =
+  "I’m parked. My 2017 Hyundai Elantra 2.0 L shakes at idle. Steady light, P0302.";
+const base = import.meta.env.VITE_API_BASE_URL;
+const api = base === "/" ? window.location.origin : base?.replace(/\/$/, "");
+const starting = "Starting AutoMedic. This can take about a minute…";
+let warming: Promise<void> | undefined;
+// Browser extensions can block the readiness check. The chat must work without it.
+let unchecked = false;
+// Without a readiness check, the request itself may have to wait for a cold start.
+const patience = (ms: number) =>
+  AbortSignal.timeout(unchecked ? Math.max(ms, 100_000) : ms);
+function ready() {
+  if (unchecked) return Promise.resolve();
+  if (warming) return warming;
+  warming = (async () => {
+    const deadline = Date.now() + 100_000;
+    let refused = 0;
+    while (Date.now() < deadline) {
+      try {
+        const response = await fetch(api + "/health", {
+          // One stalled connection must not hold up the whole chat.
+          signal: AbortSignal.timeout(8000),
+          cache: "no-store",
+        });
+        refused = 0;
+        if (response.ok && (await response.json()).status === "ready") return;
+      } catch (error) {
+        // During a cold start the platform may serve HTML or close the connection.
+        // Repeated network errors mean the check is blocked, so send the message anyway.
+        if (error instanceof TypeError && ++refused === 2) {
+          unchecked = true;
+          return;
+        }
+      }
+      await new Promise((resolve) => setTimeout(resolve, 2000));
+    }
+    throw Error("Startup timed out");
+  })().finally(() => {
+    warming = undefined;
+  });
+  return warming;
+}
+type Entry = { question: string; reply?: Answer };
+function Chat() {
+  const token = useRef("");
+  const input = useRef<HTMLTextAreaElement>(null);
+  const end = useRef<HTMLDivElement>(null);
+  const [history, setHistory] = useState<Entry[]>([]);
+  const [draft, setDraft] = useState("");
+  const [status, setStatus] = useState("");
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    end.current?.scrollIntoView({ block: "nearest" });
+  }, [history, status]);
+  useEffect(() => {
+    if (!api) return;
+    const timer = setTimeout(() => setStatus((s) => s || starting), 1000);
+    void ready()
+      .then(
+        () => setStatus((s) => (s === starting ? "" : s)),
+        () =>
+          setStatus((s) =>
+            s === starting
+              ? "Service unavailable. Send a message to retry."
+              : s,
+          ),
+      )
+      .finally(() => clearTimeout(timer));
+  }, []);
+  const retry = useRef<{ question: string; turnId: string } | null>(null);
+  async function reset() {
+    retry.current = null;
+    const old = token.current;
+    token.current = "";
+    setDraft("");
+    setHistory([]);
+    setStatus("");
+    if (old)
+      try {
+        await ready();
+        const r = await fetch(api + "/v1/session", {
+          method: "DELETE",
+          headers: { Authorization: "Bearer " + old },
+          signal: patience(15000),
+        });
+        if (!r.ok && r.status !== 401) throw Error();
+      } catch {
+        setStatus("Chat cleared here. Server cleanup could not be confirmed.");
+      }
+    input.current?.focus();
+  }
+  async function send() {
+    const question = draft.trim();
+    if (busy || !question || !api) return;
+    const repeat = retry.current?.question === question;
+    const turnId = repeat ? retry.current!.turnId : crypto.randomUUID();
+    retry.current = { question, turnId };
+    const previous = repeat ? history.slice(0, -1) : history;
+    setBusy(true);
+    setDraft("");
+    setHistory([...previous, { question }]);
+    setStatus(
+      urgent(question)
+        ? emergency
+        : "Checking the vehicle details and bulletin…",
+    );
+    const timer = setTimeout(() => {
+      if (!urgent(question)) setStatus(starting);
+    }, 1000);
+    try {
+      await ready();
+      clearTimeout(timer);
+      if (!urgent(question))
+        setStatus("Checking the vehicle details and bulletin…");
+      if (!token.current) {
+        const r = await fetch(api + "/v1/sessions", {
+          method: "POST",
+          signal: patience(7000),
+        });
+        if (!r.ok) throw Error();
+        token.current = (await r.json()).token;
+      }
+      const r = await fetch(api + "/v1/chat", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: "Bearer " + token.current,
+        },
+        body: JSON.stringify({ turnId, text: question, locale: "en-CA" }),
+        signal: patience(45000),
+      });
+      if (!r.ok) {
+        setStatus(
+          urgent(question)
+            ? emergency
+            : r.status === 401
+              ? "Session expired. Reset the chat."
+              : r.status === 429
+                ? "Request limit reached. Try again next minute."
+                : "Chat unavailable. Please retry.",
+        );
+        setDraft(question);
+        return;
+      }
+      const reply = answer.parse(await r.json());
+      if (reply.turnId !== turnId) throw Error();
+      retry.current = null;
+      setHistory([...previous, { question, reply }]);
+      setStatus("");
+    } catch {
+      setStatus(
+        urgent(question)
+          ? emergency
+          : "Connection interrupted. Please try again.",
+      );
+      setDraft(question);
+    } finally {
+      clearTimeout(timer);
+      setBusy(false);
+      input.current?.focus();
+    }
+  }
+  return (
+    <>
+      <header>
+        <div className="bar">
+          <strong>
+            <svg aria-hidden="true" viewBox="0 0 40 40">
+              <rect width="40" height="40" rx="12" fill="#08604e" />
+              <path
+                d="M6 22h7l4-11 6 18 4-10 2 3h5"
+                stroke="white"
+                strokeWidth="3"
+                fill="none"
+                strokeLinejoin="round"
+              />
+            </svg>
+            AutoMedic
+          </strong>
+          <button className="reset" disabled={busy} onClick={reset}>
+            Reset chat
+          </button>
+        </div>
+      </header>
+      <main>
+        <div className="mode">
+          Deterministic demo <span>·</span> One US bulletin
+        </div>
+        {!api ? (
+          <section>
+            <h1>Static walkthrough</h1>
+            <p>{example}</p>
+            <p>
+              With the coordinator connected, this example checks a conditional
+              US bulletin and suggests a question for your technician. Chat is
+              offline.
+            </p>
+          </section>
+        ) : (
+          <>
+            {!history.length && (
+              <section className="intro">
+                <h1>What’s happening with your car?</h1>
+                <p>
+                  Describe what you noticed while parked. Include your vehicle
+                  and any code you already have. Leave out personal details and
+                  your VIN.
+                </p>
+                <button
+                  className="example"
+                  onClick={() => {
+                    setDraft(example);
+                    input.current?.focus();
+                  }}
+                >
+                  <b>Try an example ↗</b>
+                  {example}
+                </button>
+              </section>
+            )}
+            <div role="log" aria-label="Chat history">
+              {history.map(({ question, reply }, i) => (
+                <article key={i}>
+                  <p className="driver">{question}</p>
+                  {reply && (
+                    <section
+                      className={reply.urgency === "urgent" ? "urgent" : ""}
+                    >
+                      <b>
+                        {reply.urgency === "urgent"
+                          ? "Immediate safety"
+                          : "AutoMedic"}
+                      </b>
+                      {reply.blocks.map((b, j) =>
+                        b.type === "source" ? (
+                          <a
+                            key={j}
+                            href={b.source.url + "#page=" + b.source.page}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="source"
+                          >
+                            <b>{b.source.title} ↗</b>
+                            <span>
+                              US technical bulletin · {b.source.issued} · page{" "}
+                              {b.source.page}
+                            </span>
+                            <span>
+                              {b.source.id} · {b.source.applicability}
+                            </span>
+                          </a>
+                        ) : (
+                          <p key={j}>{b.text}</p>
+                        ),
+                      )}
+                    </section>
+                  )}
+                </article>
+              ))}
+            </div>
+            <div role="status" ref={end}>
+              {urgent(draft) ? emergency : status}
+            </div>
+            <footer>
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  void send();
+                }}
+              >
+                <textarea
+                  aria-label="Message"
+                  ref={input}
+                  maxLength={1000}
+                  rows={2}
+                  placeholder="Describe a symptom or reply…"
+                  value={draft}
+                  onChange={(e) => setDraft(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (
+                      e.key === "Enter" &&
+                      !e.shiftKey &&
+                      !e.nativeEvent.isComposing
+                    ) {
+                      e.preventDefault();
+                      void send();
+                    }
+                  }}
+                />
+                <button type="submit" disabled={busy || !draft.trim()}>
+                  Send ↑
+                </button>
+              </form>
+              <small>
+                Use only while parked. This demo can’t confirm a fault or
+                roadworthiness.
+              </small>
+            </footer>
+          </>
+        )}
+      </main>
+    </>
+  );
+}
+createRoot(document.getElementById("root")!).render(<Chat />);
