@@ -1,13 +1,14 @@
 import { z } from "zod";
 import approved from "../../data/bulletin.json";
+import makes from "../../data/makes.json";
 
 export const tool = "search_technical_bulletins";
 export const revision = "2025-11-25";
 export const id = z.uuid();
 export const facts = z.strictObject({
   year: z.number().int().min(1900).max(2099).optional(),
-  make: z.enum(["Hyundai", "other"]).optional(),
-  model: z.enum(["Elantra", "other"]).optional(),
+  make: z.string().min(1).max(60).optional(),
+  model: z.string().min(1).max(60).optional(),
   engine: z
     .string()
     .regex(/^\d\.\d L$/)
@@ -50,8 +51,6 @@ export const evidence = z.strictObject({
   usage: z.string(),
 });
 export type Evidence = z.infer<typeof evidence>;
-export const vinCheck =
-  "https://www.hyundaicanada.com/en/owners-section/recalls";
 const recallPage =
   "https://wwwapps.tc.gc.ca/Saf-Sec-Sur/7/VRDB-BDRV/search-recherche/detail.aspx?lang=eng&rn=";
 export const recall = z
@@ -65,12 +64,16 @@ export const recall = z
     text: z.string().min(1).max(4000),
     url: z.string(),
     year: z.number().int(),
-    make: z.literal("Hyundai"),
-    model: z.literal("Elantra"),
+    make: z.string().min(1).max(60),
+    model: z.string().min(1).max(60),
     applicability: z.literal("model and year only"),
-    vinCheckUrl: z.literal(vinCheck),
+    vinCheckUrl: z.string().optional(),
   })
-  .refine((r) => r.url === recallPage + r.id.slice(3));
+  .refine((r) => r.url === recallPage + r.id.slice(3))
+  .refine((r) => {
+    const make = makes.find((m) => m.name === r.make);
+    return make && make.vinCheckUrl === r.vinCheckUrl;
+  });
 export type Recall = z.infer<typeof recall>;
 export const results = z.strictObject({ bulletins: z.array(evidence).max(1) });
 export const finding = z

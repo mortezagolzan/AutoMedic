@@ -1,6 +1,7 @@
 import re
 
 from services.common import Facts
+from services.vehicles import YEARS, makers, recognize, related, show
 
 EMERGENCY = "Stop as safely as possible. Avoid further driving. If you are in immediate danger, call 911 in Canada as soon as it is safe to do so. Arrange roadside assistance or a tow."
 DANGER = re.compile(
@@ -17,18 +18,49 @@ def urgent(text):
     )
 
 
+def vehicle(text, prior, year):
+    """Return the car in this message, and what still holds from earlier ones."""
+    # An earlier car's year must not decide who makes a different one.
+    hint = year or (None if prior.make and prior.model else prior.year)
+    found = recognize(text, prior.make, prior.model, hint)
+    if not found:
+        make, model = prior.make, prior.model
+        if model and not make and len(options := makers(model, year)) == 1:
+            make = show(options[0])
+        elif (
+            (make, model) == ("Dodge", "Ram")
+            and year
+            and year not in YEARS["DODGE"]["RAM"]
+        ):
+            # Later trucks are listed as Ram 1500, Ram 2500 and so on.
+            make, model = "Ram", None
+        return {"make": make, "model": model}, prior
+    make, model = (name and show(name) for name in found)
+    if (prior.make and make != prior.make) or (prior.model and model != prior.model):
+        # Another car: its year, engine and code are not known yet.
+        close = (
+            make
+            and model
+            and prior.make
+            and prior.model
+            and {model, f"{make} {model}"}
+            & set(related(prior.make, prior.model, prior.year))
+        )
+        prior = Facts(
+            system=prior.system,
+            recalls=prior.recalls,
+            year=prior.year if close else None,
+        )
+    return {"make": make, "model": model}, prior
+
+
 def extract(text: str, prior: Facts):
     s = text.upper()
     changes = {}
-    if re.search(
-        r"\b(KIA|FORD|HONDA|TOYOTA|MAZDA|NISSAN|CHEVROLET|SONATA|TUCSON|ACCENT|CIVIC|COROLLA|ELANTRA (?:GT|TOURING)|BMW)\b",
-        s,
-    ):
-        changes.update(make="other", model="other")
-    elif re.search(r"\bELANTRA\b", s):
-        changes.update(make="Hyundai", model="Elantra")
     if year := re.search(r"\b(?:19|20)\d\d\b", s):
         changes["year"] = int(year[0])
+    car, prior = vehicle(text, prior, changes.get("year"))
+    changes.update(car)
     if engine := re.search(r"\b(\d)[.,](\d)\s*(?:L(?:IT(?:ER|RE)S?)?)?\b", s):
         changes["engine"] = engine[1] + "." + engine[2] + " L"
     if code := re.search(r"\b[PBCU]\d{4}\b", s):

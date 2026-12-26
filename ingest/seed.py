@@ -1,30 +1,23 @@
-"""Write part of a snapshot as SQL that SQLite and D1 can both run, more than once.
+"""Write a snapshot as SQL that SQLite and D1 can both run, more than once.
 
-`python -m ingest.seed recalls.json HYUNDAI ELANTRA > data/recalls.sql`
+`python -m ingest.seed recalls.json > data/recalls.sql`
 """
 
 import json
 import sys
+from collections import Counter
 from pathlib import Path
 
-from ingest.recalls import canonical, coverage, version
+from ingest.recalls import canonical
+from services.common import MOST_RECALLS
 
 
-def select(snapshot, make, names):
-    """Keep one make and its models that start with a supported name."""
-    records = []
-    for record in snapshot["records"]:
-        cars = [
-            v for v in record["vehicles"] if v[0] == make and v[1].startswith(names)
-        ]
-        if cars:
-            records.append(record | {"vehicles": cars})
-    manifest = snapshot["manifest"] | {
-        "version": version(records),
-        "parentVersion": snapshot["manifest"]["version"],
-        "coverage": coverage(records),
-    }
-    return {"manifest": manifest, "records": records}
+def check(snapshot):
+    """An answer shows at most this many recalls, so more would be cut off unseen."""
+    counts = Counter(tuple(v) for r in snapshot["records"] for v in r["vehicles"])
+    if too_many := [car for car, n in counts.items() if n > MOST_RECALLS]:
+        raise ValueError(f"Too many recalls to show for {too_many}")
+    return snapshot
 
 
 def quote(value):
@@ -62,5 +55,5 @@ def to_sql(snapshot):
 
 
 if __name__ == "__main__":
-    path, make, model = sys.argv[1:]
-    sys.stdout.write(to_sql(select(json.loads(Path(path).read_text()), make, model)))
+    (path,) = sys.argv[1:]
+    sys.stdout.write(to_sql(check(json.loads(Path(path).read_text()))))

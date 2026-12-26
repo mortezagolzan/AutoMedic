@@ -270,13 +270,19 @@ function Chat() {
                               match only
                             </span>
                             <p>{b.recall.text}</p>
-                            <a
-                              href={b.recall.vinCheckUrl}
-                              target="_blank"
-                              rel="noreferrer"
-                            >
-                              Check your VIN on Hyundai Canada’s site ↗
-                            </a>
+                            {b.recall.vinCheckUrl ? (
+                              <a
+                                href={b.recall.vinCheckUrl}
+                                target="_blank"
+                                rel="noreferrer"
+                              >
+                                Check your VIN on the manufacturer’s site ↗
+                              </a>
+                            ) : (
+                              <span>
+                                A {b.recall.make} dealer can check your VIN.
+                              </span>
+                            )}
                             <span>
                               Contains information licensed under the Open
                               Government Licence – Canada.

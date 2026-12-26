@@ -11,14 +11,16 @@ from uuid import UUID, uuid4
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from services.vehicles import known, vin_check
+
 ROOT = Path(__file__).resolve().parents[1]
 TOOL = "search_technical_bulletins"
 RECALL_TOOL = "check_vehicle_recalls"
 RECALL_PAGE = "https://wwwapps.tc.gc.ca/Saf-Sec-Sur/7/VRDB-BDRV/search-recherche/detail.aspx?lang=eng&rn="
-VIN_CHECK = "https://www.hyundaicanada.com/en/owners-section/recalls"
 REVISION = "2025-11-25"
 SKILL = "assess-bulletin"
 SEED = json.loads((ROOT / "data/bulletin.json").read_text())
+MOST_RECALLS = 5
 TTL = 1800
 TLS = ssl.create_default_context()
 
@@ -66,10 +68,13 @@ class Strict(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
 
+Name = Annotated[str, Field(min_length=1, max_length=60)]
+
+
 class Vehicle(Strict):
     year: Annotated[int, Field(strict=True, ge=1900, le=2099)] | None = None
-    make: Literal["Hyundai", "other"] | None = None
-    model: Literal["Elantra", "other"] | None = None
+    make: Name | None = None
+    model: Name | None = None
     engine: Annotated[str, Field(pattern=r"^\d\.\d L$")] | None = None
     code: Annotated[str, Field(pattern=r"^[PBCU]\d{4}$")] | None = None
     platform: Literal["AD", "ADA", "other"] | None = None
@@ -90,9 +95,15 @@ class Query(Vehicle):
 
 class RecallQuery(Strict):
     year: Annotated[int, Field(strict=True, ge=1900, le=2099)]
-    make: Literal["Hyundai"]
-    model: Literal["Elantra"]
+    make: Name
+    model: Name
     system: Literal["brakes", "ignition"] | None = None
+
+    @model_validator(mode="after")
+    def listed(self):
+        if not known(self.make, self.model):
+            raise ValueError("Unknown vehicle")
+        return self
 
 
 class Recall(Strict):
@@ -105,21 +116,26 @@ class Recall(Strict):
     text: str = Field(min_length=1, max_length=4000)
     url: str
     year: int
-    make: Literal["Hyundai"]
-    model: Literal["Elantra"]
+    make: Name
+    model: Name
     applicability: Literal["model and year only"] = "model and year only"
-    vinCheckUrl: Literal[VIN_CHECK] = VIN_CHECK
+    # Missing when no official Canadian page could be confirmed for the make.
+    vinCheckUrl: str | None = None
 
     @model_validator(mode="after")
     def official_page(self):
         digits = self.id.removeprefix("TC-")
         if self.url != RECALL_PAGE + digits or self.number.replace("-", "") != digits:
             raise ValueError("Unexpected recall link")
+        if not known(self.make, self.model):
+            raise ValueError("Unknown vehicle")
+        if self.vinCheckUrl != vin_check(self.make):
+            raise ValueError("Unexpected VIN check link")
         return self
 
 
 class RecallResults(Strict):
-    recalls: list[Recall] = Field(max_length=5)
+    recalls: list[Recall] = Field(max_length=MOST_RECALLS)
     dataDate: Annotated[str, Field(pattern=r"^\d{4}-\d{2}-\d{2}$")]
 
 
@@ -162,7 +178,7 @@ class Finding(Strict):
     mechanicQuestion: str
     componentIds: list[str]
     sources: list[Evidence] = Field(max_length=1)
-    recalls: list[Recall] = Field(default=[], max_length=5)
+    recalls: list[Recall] = Field(default=[], max_length=MOST_RECALLS)
 
     @model_validator(mode="after")
     def citations(self):

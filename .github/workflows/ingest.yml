@@ -50,3 +50,4 @@ jobs:
           path: |
             ${{ runner.temp }}/first/recalls.json
             ${{ runner.temp }}/first/manifest.json
+            ${{ runner.temp }}/first/vehicles.json

@@ -29,6 +29,7 @@ from services.common import (
     uid,
 )
 from services.store import Store, StoreError
+from services.vehicles import makers, related, show, vin_check
 
 app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
 db = database("diagnosis")
@@ -137,16 +138,26 @@ async def lookup(bulletin, recall):
     return item, found
 
 
+def missing(facts):
+    """The one question that would let a recall check go ahead."""
+    if facts.model and not facts.make:
+        makes = " or ".join(show(m) for m in makers(facts.model))
+        year = "" if facts.year else " And what year is it?"
+        return f"Which make is your {facts.model}: {makes}?{year}"
+    if facts.make and not facts.model:
+        year = "" if facts.year else " and year"
+        return f"Which {facts.make} model{year} do you have?"
+    if facts.model:
+        return f"What model year is your {facts.model}?"
+    return "Which make, model and year is your vehicle? Please ask about one at a time."
+
+
 def recall_answer(facts, query, found):
     """Notes and caveats for the recall part of an answer."""
     label = "brake " if facts.system == "brakes" else ""
-    if facts.make == "other" or facts.model == "other":
-        return [
-            "This demo has recall data for the Hyundai Elantra only, not the Elantra GT or Touring. Search Transport Canada’s recall database for your vehicle."
-        ], []
     if not query:
         return [
-            "I need the model and year to check recalls. This demo covers the Hyundai Elantra from 2008."
+            "I could not match your vehicle to one make, model and year, so I did not check recalls. Try a full name such as 2017 Hyundai Elantra, or search Transport Canada’s recall database."
         ], []
     if query.year < FIRST_RECALL_YEAR:
         return [
@@ -154,15 +165,24 @@ def recall_answer(facts, query, found):
         ], []
     if not found:
         return ["Recall data is unavailable right now. Please try again later."], []
-    car = f"{query.year} Hyundai Elantra"
+    car = f"{query.year} {query.make} {query.model}"
     count = len(found.recalls)
-    note = (
+    notes = [
         f"Transport Canada lists {count} {label}recall{'' if count == 1 else 's'} for the {car} in this demo’s data."
         if count
-        else f"This demo’s data has no {label}recall for the {car}. That does not mean there are none."
+        else f"This demo’s data has no {label}recall for the {car}. That does not mean there are none, and Transport Canada may use a slightly different model name."
+    ]
+    if others := related(query.make, query.model, query.year):
+        notes.append(
+            f"Transport Canada lists these separately: {', '.join(others)}. If yours is one of them, ask again with that name."
+        )
+    checker = (
+        f"{query.make} can check your VIN on its own site"
+        if vin_check(query.make)
+        else f"A {query.make} dealer can check your VIN"
     )
     caveats = [
-        f"This checks model and year only, using data from {found.dataDate}. It cannot tell whether your car is affected or already repaired. Hyundai Canada can check your VIN on its own site: please don’t enter it here.",
+        f"This checks model and year only, using data from {found.dataDate}. It cannot tell whether your car is affected or already repaired. {checker}: please don’t enter it here.",
         "Only recalls for brakes and some ignition faults are included. Others may exist.",
     ]
     if label:
@@ -170,7 +190,7 @@ def recall_answer(facts, query, found):
             0,
             "A recall does not show what is causing a noise or symptom. If your brakes feel weak or the pedal changes, avoid driving and arrange a tow.",
         )
-    return [note], caveats
+    return notes, caveats
 
 
 async def assess(msg):
@@ -206,13 +226,8 @@ async def assess(msg):
             "Source unavailable. Try again later or ask a technician.",
         )
     asking = facts.recalls or facts.system == "brakes"
-    if asking and not recall and not msg.taskId and facts.make != "other":
-        return notice(
-            "TASK_STATE_INPUT_REQUIRED",
-            "What model year is your Elantra?"
-            if facts.model
-            else "Which model and year is your vehicle?",
-        )
+    if asking and not recall and not msg.taskId:
+        return notice("TASK_STATE_INPUT_REQUIRED", missing(facts))
     if source and not facts.engine and not msg.taskId:
         return notice(
             "TASK_STATE_INPUT_REQUIRED", "What engine size does your Elantra have?"
