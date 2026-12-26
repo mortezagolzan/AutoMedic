@@ -55,6 +55,10 @@ db = database("coordinator")
 store = Store("coordinator", db)
 agent = DiagnosisClient()
 viewer = VisualizationClient()
+# The Visualization agent starts last, so right after a start it may need a moment.
+STARTED = time.monotonic()
+WARMUP = float(os.environ.get("VIEWER_WARMUP", "0"))
+PATIENCE = 20
 
 
 def cleanup():
@@ -222,7 +226,15 @@ async def visualize(state: State):
     rpc = show_message(state["turn"].turnId, state["context"], main, others[:3])
     inner = []
     try:
-        task = await viewer.call(state["owner"], rpc)
+        while True:
+            try:
+                task = await viewer.call(state["owner"], rpc)
+                break
+            except (httpx.HTTPError, TimeoutError, ValueError, TypeError):
+                now = time.monotonic()
+                if now > STARTED + WARMUP or now > started + PATIENCE:
+                    raise
+                await asyncio.sleep(0.5)
         found = task.artifacts[0].parts[0].data
         words = (i for i, b in enumerate(answer.blocks) if b.type != "text")
         answer.blocks.insert(

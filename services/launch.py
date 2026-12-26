@@ -113,7 +113,7 @@ def stack(
                 D1_ROLE_KEY=hmac.digest(key.encode(), name.encode(), "sha256").hex(),
             )
             if name == "coordinator":
-                env.update(PUBLIC_ORIGIN=origin, SERVE_WEB="1")
+                env.update(PUBLIC_ORIGIN=origin, SERVE_WEB="1", VIEWER_WARMUP="90")
     jobs = []
     try:
         deadline = time.monotonic() + (150 if render else 25)
