@@ -50,8 +50,12 @@ likeliest causes are not listed, use none. Never show the nearest listed part in
 4 part names from one assembly in SHOW, the main one first. The others glow as worth a look. \
 Pick the assembly that explains what the driver notices. Examples: a grinding brake is "SHOW: pads, \
 rotor, caliper", a soft or sinking pedal is "SHOW: brake_pedal, master_cylinder, brake_line" and "what is a caliper?" is \
-"SHOW: caliper". Use none for other topics, or if that part is already on show and they did not ask \
-about it. When you open one, you may mention "the view below". It is not the driver's own car.
+"SHOW: caliper". Use none for other topics.
+"viewsOpen" in DATA lists the parts already on show in this chat. Seeing the same picture twice \
+helps nobody, so use none for a follow-up about the same problem, such as "what else could it \
+be?". But when the driver now asks what one of those parts is or does, where it is, or to see it, show \
+that part alone with "again" first, as in "SHOW: again caliper". Parts not in the list need no \
+"again". When you open one, you may mention "the view below". It is not the driver's own car.
 
 If the driver brings up a specific car part or problem and the view that would explain it is not \
 listed, put the name of the main missing part in MISSING, in one to three plain words such as \
@@ -153,6 +157,8 @@ URGING = re.compile(
     r"|\bdriv(?:e|ing) (?:it |the car |your car )?(?:to|home|slowly|carefully|gently)\b",
     re.IGNORECASE,
 )
+# Without a new view, a sentence must not point to one.
+BELOW = re.compile(r"\b(?:view|model|picture)s? below\b|\bbelow in 3D\b", re.IGNORECASE)
 UNFINISHED = re.compile(
     r"\s*DANGER:[ \t]*(yes|no)\b[ \t.]*\n(.*)", re.IGNORECASE | re.DOTALL
 )
@@ -262,6 +268,8 @@ def problems(draft, data):
     )
     if FORBIDDEN.search(text) or calls_it_safe:
         return "wording"
+    if data.get("noView") and BELOW.search(text):
+        return "no view below"
     if data.get("danger") and URGING.search(text):
         return "driving in danger"
     if data.get("recallsAsked") is False and re.search(r"\brecalls?\b", text, re.I):
@@ -331,6 +339,22 @@ def views(content):
     return [p for p in dict.fromkeys(parts) if p in SCENES][:4]
 
 
+def opened(history):
+    """The parts already on show in this chat, as far back as we remember."""
+    return list(dict.fromkeys(p for h in history for p in h.show))
+
+
+def repeats(content, history):
+    """Whether this opens a view the driver already has, without the model meaning to."""
+    parts = views(content)
+    if not parts or re.search(r"\bagain\b", " ".join(SHOW.findall(content)), re.I):
+        return False
+    if len(parts) == 1:
+        # One part alone is a choice. Its close-up is new unless it was the main part.
+        return parts[0] in [h.show[0] for h in history if h.show]
+    return parts[0] in opened(history)
+
+
 def bodied(content):
     """The reply without the lines that are only for the app."""
     for line in (SHOW, MISSING, PRICES):
@@ -360,7 +384,7 @@ def absent(content):
     )
 
 
-def alarm(content, model):
+def alarm(content, model, history=()):
     """The danger verdict alone, for when the rest of the reply cannot be used."""
     content = content.replace("*", "")
     if not ALARM.match(content):
@@ -371,7 +395,7 @@ def alarm(content, model):
         reply="",
         question=None,
         recalls=[],
-        show=views(content),
+        show=[] if repeats(content, history) else views(content),
         model=model.removeprefix("openai/"),
     )
 
@@ -478,7 +502,8 @@ async def write(text, history, data, emit=None):
     if not os.environ.get("GROQ_API_KEY") or not text:
         return None
     said = " ".join([text, *(h.text for h in history if h.driver)])
-    messages = prompt(text, history, data)
+    seen = opened(history)
+    messages = prompt(text, history, data | {"viewsOpen": seen} if seen else data)
     async with httpx.AsyncClient(trust_env=False, timeout=9, verify=TLS) as client:
         for model in (*MODELS, None, *MODELS):
             if not model:
@@ -494,7 +519,8 @@ async def write(text, history, data, emit=None):
             try:
                 async with asyncio.timeout(12):
                     async for content in generate(client, model, messages):
-                        if emit and (ready := so_far(content, data, said)) != shown:
+                        rules = data | {"noView": repeats(content, history)}
+                        if emit and (ready := so_far(content, rules, said)) != shown:
                             shown = ready
                             emit(ready)
                 draft = parse(content)
@@ -510,7 +536,7 @@ async def write(text, history, data, emit=None):
                 continue
             except (httpx.HTTPError, ValueError, AttributeError, TimeoutError):
                 # A danger verdict counts even if the rest never arrived.
-                if danger := alarm(content, model):
+                if danger := alarm(content, model, history):
                     return danger
                 trace("groq", "failed")
                 return None
@@ -520,12 +546,16 @@ async def write(text, history, data, emit=None):
             if re.search(r"\?(?=\s|$)", draft.reply) and not engine:
                 # The reply already asks something. One question is enough.
                 draft.question = None
-            rules = data | {"danger": draft.danger}
+            repeated = repeats(content, history)
+            if repeated:
+                trace("groq", "view already open")
+                draft.show = []
+            rules = data | {"danger": draft.danger, "noView": repeated}
             reason = problems(draft, rules)
             if reason:
                 draft = cleaned(draft, rules)
                 if draft is None:
-                    if danger := alarm(content, model):
+                    if danger := alarm(content, model, history):
                         return danger
                     trace("groq", "rejected: " + reason)
                     return None
