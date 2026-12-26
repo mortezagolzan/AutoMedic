@@ -1,6 +1,7 @@
 """Private task handler and deterministic evidence rendering."""
 
 import asyncio
+import json
 import os
 import re
 import time
@@ -8,6 +9,7 @@ from contextlib import suppress
 
 import httpx
 from fastapi import FastAPI, HTTPException, Request
+from fastapi.responses import StreamingResponse
 from mcp import ClientSession, McpError
 from mcp.client.streamable_http import streamable_http_client
 from pydantic import TypeAdapter, ValidationError
@@ -26,6 +28,7 @@ from services.common import (
     Results,
     authorized,
     database,
+    progress,
     trace,
     uid,
 )
@@ -301,11 +304,11 @@ def wants_every_recall(text, facts):
     )
 
 
-async def converse(part, bulletin, recall, source, found):
+async def converse(part, bulletin, recall, source, found, emit=None):
     """Let the model answer, then attach only evidence we hold ourselves."""
     facts = part.facts
     data = evidence(facts, bulletin, recall, source, found)
-    written = await write(part.text, part.history, data)
+    written = await write(part.text, part.history, data, emit)
     if not written:
         return None
     current = found if recall and recall.year >= FIRST_RECALL_YEAR else None
@@ -336,7 +339,7 @@ async def converse(part, bulletin, recall, source, found):
     }
 
 
-async def assess(msg):
+async def assess(msg, emit=None):
     base = {"id": str(msg.taskId or uid()), "contextId": str(msg.contextId)}
 
     def notice(state, text):
@@ -351,6 +354,11 @@ async def assess(msg):
                 },
             },
         }
+
+    def working(text):
+        update = notice("TASK_STATE_WORKING", text)
+        update["taskId"] = update.pop("id")
+        emit(update)
 
     facts = msg.parts[0].data.facts
     try:
@@ -370,7 +378,9 @@ async def assess(msg):
             "TASK_STATE_FAILED",
             "Source unavailable. Try again later or ask a technician.",
         )
-    if finding := await converse(msg.parts[0].data, bulletin, recall, source, found):
+    if finding := await converse(
+        msg.parts[0].data, bulletin, recall, source, found, working if emit else None
+    ):
         return {
             **base,
             "status": {"state": "TASK_STATE_COMPLETED"},
@@ -461,54 +471,77 @@ async def handle(request: Request):
         with db:
             db.execute("DELETE FROM m1_tasks WHERE expires<=?", (time.time(),))
 
-    async def cached():
-        if msg:
-            return await store.run("message", owner, str(msg.messageId))
+    async def run(emit=None):
+        async def cached():
+            if msg:
+                return await store.run("message", owner, str(msg.messageId))
 
-    if saved := await cached():
-        return result(Task.validate_json(saved["payload"]).model_dump(mode="json"))
-    row = await store.run("task", owner, str(ref)) if ref else None
-    if ref and (not row or (msg and row["context"] != str(msg.contextId))):
-        return error(-32001, "Task not found")
-    if call.method == "GetTask":
-        return result(Task.validate_json(row["payload"]).model_dump(mode="json"))
-    if row and row["state"] != "TASK_STATE_INPUT_REQUIRED":
-        return error(-32002 if not msg else -32602, "Task is terminal")
-    task = (
-        await assess(msg)
-        if msg
-        else {
-            "id": str(ref),
-            "contextId": row["context"],
-            "status": {"state": "TASK_STATE_CANCELED"},
-        }
-    )
-    typed = Task.validate_python(task)
-    payload = typed.model_dump_json()
-    expiry = int(time.time()) + TTL
-    state = task["status"]["state"]
-    message = str(msg.messageId) if msg else None
-    if row:
-        changed = await store.run(
-            "advance", state, payload, expiry, message, owner, str(ref), row["version"]
+        if saved := await cached():
+            return result(Task.validate_json(saved["payload"]).model_dump(mode="json"))
+        row = await store.run("task", owner, str(ref)) if ref else None
+        if ref and (not row or (msg and row["context"] != str(msg.contextId))):
+            return error(-32001, "Task not found")
+        if call.method == "GetTask":
+            return result(Task.validate_json(row["payload"]).model_dump(mode="json"))
+        if row and row["state"] != "TASK_STATE_INPUT_REQUIRED":
+            return error(-32002 if not msg else -32602, "Task is terminal")
+        task = (
+            await assess(msg, emit)
+            if msg
+            else {
+                "id": str(ref),
+                "contextId": row["context"],
+                "status": {"state": "TASK_STATE_CANCELED"},
+            }
         )
-        if not changed:
+        typed = Task.validate_python(task)
+        payload = typed.model_dump_json()
+        expiry = int(time.time()) + TTL
+        state = task["status"]["state"]
+        message = str(msg.messageId) if msg else None
+        if row:
+            changed = await store.run(
+                "advance",
+                state,
+                payload,
+                expiry,
+                message,
+                owner,
+                str(ref),
+                row["version"],
+            )
+            if not changed:
+                if saved := await cached():
+                    return result(
+                        Task.validate_json(saved["payload"]).model_dump(mode="json")
+                    )
+                return error(-32602, "Task changed")
+        else:
             if saved := await cached():
                 return result(
                     Task.validate_json(saved["payload"]).model_dump(mode="json")
                 )
-            return error(-32602, "Task changed")
-    else:
-        if saved := await cached():
-            return result(Task.validate_json(saved["payload"]).model_dump(mode="json"))
-        await store.run(
-            "insert",
-            owner,
-            task["id"],
-            task["contextId"],
-            state,
-            payload,
-            expiry,
-            message,
-        )
-    return result(task)
+            await store.run(
+                "insert",
+                owner,
+                task["id"],
+                task["contextId"],
+                state,
+                payload,
+                expiry,
+                message,
+            )
+        return result(task)
+
+    if call.method != "SendStreamingMessage":
+        return await run()
+
+    async def events():
+        async for kind, value in progress(run):
+            if kind == "failed":
+                value = error(-32603, "Internal error")
+            elif kind == "draft":
+                value = {**rpc, "result": {"statusUpdate": value}}
+            yield f"data: {json.dumps(value)}\n\n"
+
+    return StreamingResponse(events(), media_type="text/event-stream")

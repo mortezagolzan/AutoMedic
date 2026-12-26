@@ -204,3 +204,79 @@ test("Say when AI wrote the reply", async ({ page }) => {
   await expect(page.getByText("When does it happen?")).toBeVisible();
   await expect(page.getByText(/Written by AI \(gpt-oss-120b\)/)).toBeVisible();
 });
+
+test("Drop a half-written reply when the stream breaks", async ({ page }) => {
+  const text = "Low refrigerant is a common cause of warm air from the vents.";
+  await page.route("**/v1/chat", (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: "text/event-stream",
+      headers: { "Access-Control-Allow-Origin": "*" },
+      body: `event: draft\ndata: ${JSON.stringify({ text })}\n\n`,
+    }),
+  );
+  await page.goto("./");
+  const input = page.getByRole("textbox", { name: "Message" });
+  await input.fill("My AC blows warm air");
+  await input.press("Enter");
+  await expect(page.getByRole("status")).toContainText(
+    "Connection interrupted",
+  );
+  await expect(page.getByText(text)).toHaveCount(0);
+  await expect(input).toHaveValue("My AC blows warm air");
+});
+
+test("Show the reply while it is still being written", async ({ page }) => {
+  // The page's own fetch is replaced, so the test controls when each part arrives.
+  await page.addInitScript(() => {
+    const real = window.fetch;
+    window.fetch = async (input, init) => {
+      if (!String(input).endsWith("/v1/chat")) return real(input, init);
+      const turnId = JSON.parse(String(init?.body)).turnId;
+      const encode = (event: string, data: object) =>
+        new TextEncoder().encode(
+          `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`,
+        );
+      const body = new ReadableStream({
+        start(controller) {
+          controller.enqueue(encode("draft", { text: "First sentence." }));
+          Object.assign(window, {
+            finish: () => {
+              const text = "First sentence. Second sentence.";
+              controller.enqueue(
+                encode("answer", {
+                  turnId,
+                  traceId: turnId,
+                  status: "completed",
+                  urgency: "unknown",
+                  model: "gpt-oss-120b",
+                  blocks: [{ type: "text", text }],
+                }),
+              );
+              controller.close();
+            },
+          });
+        },
+      });
+      return new Response(body, {
+        headers: { "Content-Type": "text/event-stream" },
+      });
+    };
+  });
+  await page.goto("./");
+  const input = page.getByRole("textbox", { name: "Message" });
+  await input.fill("My AC blows warm air");
+  await input.press("Enter");
+  await expect(
+    page.getByText("First sentence.", { exact: true }),
+  ).toBeVisible();
+  await expect(page.getByText(/Written by AI/)).toHaveCount(0);
+  await page.evaluate(() => (window as unknown as { finish(): void }).finish());
+  await expect(
+    page.getByText("First sentence. Second sentence."),
+  ).toBeVisible();
+  await expect(page.getByText(/Written by AI/)).toBeVisible();
+  await expect(page.getByText("First sentence.", { exact: true })).toHaveCount(
+    0,
+  );
+});

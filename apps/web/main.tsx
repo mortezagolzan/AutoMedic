@@ -1,6 +1,6 @@
 import { createRoot } from "react-dom/client";
 import { useEffect, useRef, useState } from "react";
-import { answer, type Answer } from "../../packages/contracts";
+import { answer, draft as part, type Answer } from "../../packages/contracts";
 import { urgent, emergency } from "../../packages/policy";
 import "./style.css";
 
@@ -46,7 +46,27 @@ function ready() {
   });
   return warming;
 }
-type Entry = { question: string; reply?: Answer };
+// The checked text so far, then the full answer, which replaces it.
+async function readStream(response: Response, show: (text: string) => void) {
+  const reader = response
+    .body!.pipeThrough(new TextDecoderStream())
+    .getReader();
+  let buffer = "";
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) throw Error("Stream ended early");
+    buffer += value;
+    const events = buffer.split("\n\n");
+    buffer = events.pop()!;
+    for (const event of events) {
+      const [, name, data] = event.match(/^event: (\w+)\ndata: (.*)$/) ?? [];
+      if (name === "draft") show(part.parse(JSON.parse(data)).text);
+      else if (name === "answer") return answer.parse(JSON.parse(data));
+      else throw Error("Reply failed");
+    }
+  }
+}
+type Entry = { question: string; writing?: string; reply?: Answer };
 function Chat() {
   const token = useRef("");
   const input = useRef<HTMLTextAreaElement>(null);
@@ -128,6 +148,7 @@ function Chat() {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
+          Accept: "text/event-stream, application/json",
           Authorization: "Bearer " + token.current,
         },
         body: JSON.stringify({ turnId, text: question, locale: "en-CA" }),
@@ -146,12 +167,18 @@ function Chat() {
         setDraft(question);
         return;
       }
-      const reply = answer.parse(await r.json());
+      const type = r.headers.get("content-type") ?? "";
+      const reply = type.startsWith("text/event-stream")
+        ? await readStream(r, (writing) =>
+            setHistory([...previous, { question, writing }]),
+          )
+        : answer.parse(await r.json());
       if (reply.turnId !== turnId) throw Error();
       retry.current = null;
       setHistory([...previous, { question, reply }]);
       setStatus("");
     } catch {
+      setHistory([...previous, { question }]);
       setStatus(
         urgent(question)
           ? emergency
@@ -188,8 +215,7 @@ function Chat() {
       </header>
       <main>
         <div className="mode">
-          Deterministic demo <span>·</span> General car help and Canadian
-          recalls
+          AI car help <span>·</span> Official Canadian recalls
         </div>
         {!api ? (
           <section>
@@ -224,9 +250,17 @@ function Chat() {
               </section>
             )}
             <div role="log" aria-label="Chat history">
-              {history.map(({ question, reply }, i) => (
+              {history.map(({ question, writing, reply }, i) => (
                 <article key={i}>
                   <p className="driver">{question}</p>
+                  {writing && !reply && (
+                    <section aria-busy="true">
+                      <b>AutoMedic</b>
+                      {writing
+                        .split("\n")
+                        .map((line, j) => line.trim() && <p key={j}>{line}</p>)}
+                    </section>
+                  )}
                   {reply && (
                     <section
                       className={reply.urgency === "urgent" ? "urgent" : ""}

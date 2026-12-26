@@ -16,10 +16,10 @@ Ask **Any recalls for my 2017 Hyundai Elantra?** to see its recalls from Transpo
 
 1. **Safety rules run first.** A message about failing brakes gets a fixed warning and is never sent to the model.
 2. **We look up the facts:** the vehicle, its Canadian recalls, the reviewed bulletin and a short [background note](data/notes.json).
-3. **[Groq](services/writer.py) writes the reply** from those facts and the last few messages, with strict structured output.
-4. **Every reply is checked.** A sentence that names an unknown recall, denies a listed one, gives a price or link, or says a car is safe to drive is removed. Recall cards and links always come from our own data.
+3. **[Groq](services/writer.py) writes the reply** from those facts and the last few messages. The reply streams to the page sentence by sentence.
+4. **Every sentence is checked before it is shown.** One that names an unknown recall, denies a listed one, gives a price or link, or says a car is safe to drive is removed. Recall cards and links always come from our own data.
 
-If Groq is down, over its free limit or too little of a reply is left, the chat shows a fixed answer from the same facts. `gpt-oss-120b` is tried first and `gpt-oss-20b` when its limit is reached. The page names the model that wrote each reply.
+If Groq is down, over its free limit or too little of a reply is left, the chat shows a fixed answer from the same facts. `gpt-oss-120b` is tried first and `gpt-oss-20b` when its limit is reached. The page names the model that wrote each reply. Groq cannot stream its strict JSON output, so the model writes labelled text that our code reads and checks.
 
 VINs, email addresses, phone numbers and postal codes are removed before a message is stored or sent to Groq. Other text the driver types is sent, so the page asks them to leave out personal details. Set `GROQ_API_KEY` in Render, or in a private `.env` file for the local demo. Only the Diagnosis service receives it.
 
@@ -35,7 +35,7 @@ React + TypeScript → POST /v1/chat → Python coordinator (FastAPI + LangGraph
 ```
 
 - The coordinator checks safety before delegation on every turn. An urgent braking report interrupts routine requests. The English rules have limited coverage and require professional review before wider use.
-- The [A2A client](services/a2a.py) validates a pinned Agent Card and calls SendMessage, GetTask or CancelTask over HTTP. An engine clarification resumes the same task and context. A terminal finding carries source IDs.
+- The [A2A client](services/a2a.py) validates a pinned Agent Card and calls SendMessage, SendStreamingMessage, GetTask or CancelTask over HTTP. An engine clarification resumes the same task and context. A terminal finding carries source IDs.
 - [Diagnosis](services/diagnosis.py) uses the Python MCP SDK 1.30.0 with revision 2025-11-25. It initializes a session, discovers tools and calls only `search_technical_bulletins` and `check_vehicle_recalls` on the private [Knowledge server](services/knowledge.py) at `/mcp`. A missing binding or rejected source returns an unavailable response.
 - Three Python services talk over loopback. Each pair uses its own credential. The browser holds the session bearer in memory, so reloading the page starts a new chat.
 - Sessions and tasks expire after 30 minutes without a completed turn. On Render they live in Cloudflare D1, so a chat continues after the service restarts, and **Reset chat** deletes them. Elsewhere they live in memory and a restart clears them.

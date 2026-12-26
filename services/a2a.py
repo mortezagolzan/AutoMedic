@@ -1,4 +1,8 @@
-"""The AutoMedic task-only A2A 1.0 JSON-RPC profile."""
+"""The AutoMedic task-only A2A 1.0 JSON-RPC profile.
+
+A streamed message gives working status updates with the checked text so far. The finished
+task ends the stream and is the only result that counts.
+"""
 
 import asyncio
 import os
@@ -14,12 +18,12 @@ DISCOVERY = "/.well-known/agent-card.json"
 URL = os.environ.get("DIAGNOSIS_URL", "http://127.0.0.1:8791")
 CARD = {
     "name": "Diagnosis",
-    "version": "1.3.0",
+    "version": "1.4.0",
     "description": "Check conditional bulletin evidence and model-level recalls",
     "supportedInterfaces": [
         {"url": URL + "/a2a", "protocolBinding": "JSONRPC", "protocolVersion": "1.0"}
     ],
-    "capabilities": {"streaming": False, "pushNotifications": False},
+    "capabilities": {"streaming": True, "pushNotifications": False},
     "defaultInputModes": ["application/json"],
     "defaultOutputModes": ["application/json"],
     "skills": [
@@ -72,7 +76,7 @@ class RPC(Strict):
 
 
 class Send(RPC):
-    method: Literal["SendMessage"]
+    method: Literal["SendMessage", "SendStreamingMessage"]
     params: Params
 
 
@@ -118,6 +122,21 @@ class Cancelled(Strict):
     state: Literal["TASK_STATE_CANCELED"]
 
 
+class Working(Strict):
+    state: Literal["TASK_STATE_WORKING"]
+    message: Reply
+
+
+class StatusUpdate(Strict):
+    taskId: UUID
+    contextId: UUID
+    status: Working
+
+
+class UpdateResult(Strict):
+    statusUpdate: StatusUpdate
+
+
 class CompleteTask(TaskRef):
     status: Completed
     artifacts: tuple[Artifact]
@@ -135,15 +154,15 @@ class TaskResult(Strict):
 
 
 class Envelope(RPC):
-    result: TaskResult | CompleteTask | OtherTask
+    result: TaskResult | UpdateResult | CompleteTask | OtherTask
 
 
-def send_message(turn, context, facts, pending=None, text="", history=()):
+def send_message(turn, context, facts, pending=None, text="", history=(), stream=False):
     return Send.model_validate(
         {
             "jsonrpc": "2.0",
             "id": uid(),
-            "method": "SendMessage",
+            "method": "SendStreamingMessage" if stream else "SendMessage",
             "params": {
                 "configuration": {
                     "returnImmediately": False,
@@ -174,7 +193,8 @@ class DiagnosisClient:
     def __init__(self):
         self.revision = None
 
-    async def call(self, owner, request: Send | Control):
+    async def call(self, owner, request: Send | Control, emit=None):
+        """Return the task. `emit` receives the text of each update of a stream."""
         headers = {
             "authorization": "Bearer " + os.environ["DIAGNOSIS_KEY"],
             "x-owner": owner,
@@ -191,13 +211,30 @@ class DiagnosisClient:
                 if card != CARD:
                     raise ValueError("Untrusted card, skill or interface")
                 self.revision = card["version"]
-            response = (
-                await http.post(
-                    "/a2a", json=request.model_dump(mode="json", exclude_none=True)
-                )
-            ).raise_for_status()
-            envelope = Envelope.model_validate_json(response.content)
-            if request.id != envelope.id:
+            body = request.model_dump(mode="json", exclude_none=True)
+            envelope = None
+            if request.method == "SendStreamingMessage":
+                async with http.stream("POST", "/a2a", json=body) as response:
+                    response.raise_for_status()
+                    async for line in response.aiter_lines():
+                        if not line:
+                            continue
+                        envelope = Envelope.model_validate_json(
+                            line.removeprefix("data: ")
+                        )
+                        if request.id != envelope.id:
+                            raise ValueError("Incorrect RPC identifier")
+                        if not isinstance(envelope.result, UpdateResult):
+                            break
+                        update = envelope.result.statusUpdate
+                        if update.contextId != request.params.message.contextId:
+                            raise ValueError("Incorrect task")
+                        if emit:
+                            emit(update.status.message.parts[0].text)
+            else:
+                response = (await http.post("/a2a", json=body)).raise_for_status()
+                envelope = Envelope.model_validate_json(response.content)
+            if not envelope or request.id != envelope.id:
                 raise ValueError("Incorrect RPC identifier")
             if isinstance(request, Send):
                 if not isinstance(envelope.result, TaskResult):
