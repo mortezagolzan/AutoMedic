@@ -2,7 +2,7 @@ import { createRoot } from "react-dom/client";
 import { useEffect, useRef, useState } from "react";
 import { answer, draft as part, type Answer } from "../../packages/contracts";
 import { urgent, emergency } from "../../packages/policy";
-import { SceneCard } from "./scene";
+import { SceneCard } from "../../visualization/viewer";
 import "./style.css";
 
 const example =

@@ -16,6 +16,7 @@ export default defineConfig({
     : {
         command: ".venv/bin/python -m services.launch --preview",
         url: baseURL,
+        env: { TEST_BUDGET_FACTOR: "4" },
       },
   projects: [
     { name: "desktop", use: { viewport: { width: 1440, height: 960 } } },

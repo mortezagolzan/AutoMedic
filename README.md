@@ -1,6 +1,6 @@
 # AutoMedic
 
-AutoMedic is a Canadian English car help chat. An AI model on Groq writes the replies, and official data supplies the facts. It gives general guidance for common car problems, shows brake and ignition parts in an interactive 3D view, lists Canadian recalls for most passenger makes and checks one US manufacturer bulletin for the Hyundai Elantra, then suggests a question to take to a technician.
+AutoMedic is a Canadian English car help chat. An AI model on Groq writes the replies, and official data supplies the facts. It gives general guidance for common car problems, shows ten car systems in an interactive 3D view, lists Canadian recalls for most passenger makes and checks one US manufacturer bulletin for the Hyundai Elantra, then suggests a question to take to a technician.
 
 **[Open the live demo](https://automedic.onrender.com)**. It runs on a free service that sleeps when idle, so the first visit can take a minute or more to start. Try this message:
 
@@ -16,9 +16,36 @@ Say **I hear a grinding noise when I brake** or ask **What is a caliper?** to op
 
 ## The 3D view
 
-The AI does not draw anything. It names parts from a [fixed library](data/scenes.json), and our code ignores any other name. The [viewer](apps/web/viewer.js) then turns the wheel, fades it out, moves to the part and shows the brake working. Other parts worth a look glow. Drivers can turn it, zoom, pause, press the brake or pick another part.
+The AI does not draw anything. It names parts from a [fixed library](visualization/component-registry.json), and our code ignores any other name. The view starts with the whole assembly, travels to the part and shows it working. Covers turn see-through, and other parts worth a look glow. Drivers can turn the model, zoom, pause or pick another part.
 
-There are two assemblies so far, a front disc brake and the top of an engine with coil and spark plug. Both are generic illustrations made from simple shapes, not a model of the driver's car, and the page says so. They are drawn in the browser with Three.js ([MIT licence](apps/web/public/three-LICENSE.txt)), which loads only when a view opens. Without WebGL the page shows a description, and with reduced motion the view starts still.
+| Assembly         | Parts                                        | What moves                                   |
+| ---------------- | -------------------------------------------- | -------------------------------------------- |
+| Brakes           | Wheel, rotor, pads, caliper, piston          | Press the brake to stop the disc             |
+| Ignition         | Engine top, coil, spark plug                 | The coil lifts off the plug                  |
+| Suspension       | Shock absorber, spring, control arm          | Hit a bump                                   |
+| Cooling          | Radiator, thermostat, water pump             | Coolant cools down. Start from cold          |
+| Charging         | Battery, alternator, serpentine belt         | The belt drives the alternator               |
+| Engine internals | Pistons, crankshaft, valves                  | Four strokes in firing order, in slow motion |
+| Fuel             | Injectors, fuel pump, fuel rail              | Fuel flows and sprays in turn                |
+| Steering         | Tie rods, steering rack                      | The rack turns the wheels                    |
+| Exhaust          | Catalytic converter, muffler, oxygen sensors | Gas passes through and changes               |
+| Wheel assembly   | Tire, hub, bearing                           | The parts slide apart                        |
+
+All of them are generic illustrations made from simple shapes, not the driver's car, and the page says so.
+
+```text
+visualization/
+  component-registry.json   every part: its assembly, name and description
+  viewer.tsx                the card in the chat
+  stage.js                  draws one assembly and handles looking around
+  shapes.js                 shared shapes
+  assemblies/<name>/        one model each, loaded only when needed
+  animations/ camera/ materials/
+```
+
+To add a part, add it to the registry and to its assembly's `parts`. The AI, both agents and the page read the registry. A new assembly also needs a line in `stage.js`.
+
+The views use Three.js ([MIT licence](apps/web/public/three-LICENSE.txt)), which loads only when a view opens. Without WebGL the page shows a description, and with reduced motion the view starts still.
 
 ## How replies are written
 

@@ -1,6 +1,6 @@
 import re
 
-from services.common import NOTES, Facts
+from services.common import NOTES, SCENES, Facts
 from services.vehicles import YEARS, makers, recognize, related, show, spelled
 
 EMERGENCY = "Stop as safely as possible. Avoid further driving. If you are in immediate danger, call 911 in Canada as soon as it is safe to do so. Arrange roadside assistance or a tow."
@@ -28,21 +28,23 @@ def problem(text):
 
 
 # Used only when the model is unavailable. Otherwise the model decides what to show.
-SHOWN = [
-    ("spark_plug", r"SPARK ?PLUG"),
-    ("coil", r"\bCOIL"),
-    ("caliper", r"\bCALIPER"),
-    ("pads", r"\b(?:BRAKE )?PADS?\b"),
-    ("rotor", r"\bROTOR|\bBRAKE DIS[CK]"),
-]
+ASKS = re.compile(
+    r"\b(?:where|show|what)(?:'s| is| are| does| do| exactly| me| where| my| the| an?)* "
+    r"(?P<part>"
+    + "|".join(
+        rf"(?P<{part}>{re.escape(view['name'].lower().removesuffix('s'))}"
+        rf"|{part.replace('_', ' ').removesuffix('s')})"
+        # Longer names first, so that a wheel hub is not taken for a wheel.
+        for part, view in sorted(SCENES.items(), key=lambda p: -len(p[0]))
+    )
+    + r")s?\b"
+)
 
 
 def part(text):
     """The part in a question such as "where is the caliper?", if any."""
-    s = text.upper().replace("’", "'")
-    if not re.search(r"\bWHERE\b|\bSHOW\b|\bLOOKS? LIKE\b|\bWHAT(?:'S| IS| ARE)\b", s):
-        return None
-    return next((name for name, words in SHOWN if re.search(words, s)), None)
+    found = ASKS.search(" ".join(text.lower().replace("’", "'").split()))
+    return found and next(p for p in SCENES if found[p])
 
 
 def vehicle(text, prior, year):

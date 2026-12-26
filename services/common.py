@@ -24,7 +24,12 @@ REVISION = "2025-11-25"
 SKILL = "assess-bulletin"
 SCENE_TOOL = "get_component_location"
 SHOW_SKILL = "show-component"
-SCENES = json.loads((ROOT / "data/scenes.json").read_text())
+SCENES = {
+    part: {"focus": part, **view}
+    for part, view in json.loads(
+        (ROOT / "visualization/component-registry.json").read_text()
+    ).items()
+}
 SEED = json.loads((ROOT / "data/bulletin.json").read_text())
 NOTES = {n["id"]: n for n in json.loads((ROOT / "data/notes.json").read_text())}
 MOST_RECALLS = 40
@@ -216,15 +221,16 @@ class Note(Strict):
     stop: str
 
 
-Component = Literal["wheel", "rotor", "pads", "caliper", "engine", "coil", "spark_plug"]
+Component = Literal[tuple(SCENES)]
 
 
 class Scene(Strict):
     """One reviewed view of a generic part. It never claims to be the driver's car."""
 
-    assembly: Literal["front_disc_brake", "coil_on_plug"]
+    assembly: Literal[
+        tuple(dict.fromkeys(view["assembly"] for view in SCENES.values()))
+    ]
     focus: Component
-    action: str
     name: str
     text: str
     # Other parts worth a look, all in the same assembly.

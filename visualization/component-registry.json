@@ -1,0 +1,157 @@
+{
+  "wheel": {
+    "assembly": "brakes",
+    "name": "Wheel",
+    "text": "The brake sits behind the wheel. Zoom in to see the disc and the clamp around it."
+  },
+  "rotor": {
+    "assembly": "brakes",
+    "name": "Brake rotor",
+    "text": "The rotor is the silver disc behind the wheel. It turns with the wheel, and the brake pads press on it to slow the car."
+  },
+  "pads": {
+    "assembly": "brakes",
+    "name": "Brake pads",
+    "text": "The pads, shown in yellow, sit on both sides of the disc inside the caliper. They squeeze the disc to slow the wheel and wear thinner over time."
+  },
+  "caliper": {
+    "assembly": "brakes",
+    "name": "Brake caliper",
+    "text": "The caliper is the clamp, shown in orange. It presses the pads against the disc. The disc turns with the wheel while the caliper stays in place."
+  },
+  "brake_piston": {
+    "assembly": "brakes",
+    "name": "Brake piston",
+    "text": "The piston is the silver cylinder inside the caliper. When you press the pedal, brake fluid pushes it out and it presses the pad against the disc."
+  },
+  "engine": {
+    "assembly": "ignition",
+    "name": "Engine top",
+    "text": "This is the top of a coil-on-plug engine. One ignition coil sits above each spark plug."
+  },
+  "coil": {
+    "assembly": "ignition",
+    "name": "Ignition coil",
+    "text": "The ignition coil, shown in orange, gives the spark plug its high voltage. In this type of engine it sits right on top of the plug."
+  },
+  "spark_plug": {
+    "assembly": "ignition",
+    "name": "Spark plug",
+    "text": "The spark plug sits in a well under the ignition coil. It makes the spark that burns the fuel. Here the coil is lifted so you can see it."
+  },
+  "shock_absorber": {
+    "assembly": "suspension",
+    "name": "Shock absorber",
+    "text": "The shock absorber, shown in yellow with a silver rod, calms the bouncing of the spring. On many cars it sits inside the spring, and together they are called a strut."
+  },
+  "spring": {
+    "assembly": "suspension",
+    "name": "Coil spring",
+    "text": "The spring, shown in blue, holds the car up and squeezes when the wheel goes over a bump."
+  },
+  "control_arm": {
+    "assembly": "suspension",
+    "name": "Control arm",
+    "text": "The control arm, shown in orange, links the wheel to the body. It swings up and down on rubber bushings, with a ball joint at the wheel end."
+  },
+  "radiator": {
+    "assembly": "cooling",
+    "name": "Radiator",
+    "text": "Hot coolant flows through the thin tubes of the radiator. Air passing between the fins takes the heat away. Here red is hot and blue is cooled."
+  },
+  "thermostat": {
+    "assembly": "cooling",
+    "name": "Thermostat",
+    "text": "The thermostat is a valve, shown in gold inside its housing. It stays closed while the engine is cold, then opens to let hot coolant reach the radiator."
+  },
+  "water_pump": {
+    "assembly": "cooling",
+    "name": "Water pump",
+    "text": "The water pump, shown in orange, has a spinning wheel with blades inside. It keeps the coolant moving through the engine and the radiator."
+  },
+  "battery": {
+    "assembly": "charging",
+    "name": "Battery",
+    "text": "The battery starts the engine and powers the car when the engine is off. The alternator charges it again while you drive."
+  },
+  "alternator": {
+    "assembly": "charging",
+    "name": "Alternator",
+    "text": "The alternator makes electricity while the engine runs. The belt spins the coils inside it, and the power goes to the battery."
+  },
+  "serpentine_belt": {
+    "assembly": "charging",
+    "name": "Serpentine belt",
+    "text": "One long belt runs from the engine around several pulleys. It drives the alternator and often the water pump. The tensioner, shown in orange, keeps it tight."
+  },
+  "piston": {
+    "assembly": "engine_internals",
+    "name": "Pistons",
+    "text": "The pistons, shown in orange, move up and down in the cylinders. Burning fuel pushes them down one after another, and that push turns the crankshaft."
+  },
+  "crankshaft": {
+    "assembly": "engine_internals",
+    "name": "Crankshaft",
+    "text": "The crankshaft, shown in blue, turns the up and down motion of the pistons into the spin that drives the car."
+  },
+  "valves": {
+    "assembly": "engine_internals",
+    "name": "Valves",
+    "text": "The valves, shown in gold, open and close at the top of each cylinder. They let air and fuel in and exhaust gas out."
+  },
+  "fuel_injector": {
+    "assembly": "fuel",
+    "name": "Fuel injectors",
+    "text": "The injectors, shown in orange, spray a fine mist of fuel into the engine in short bursts, one cylinder after another."
+  },
+  "fuel_pump": {
+    "assembly": "fuel",
+    "name": "Fuel pump",
+    "text": "The fuel pump, shown in blue, sits inside the tank on most cars. It pushes fuel through the line to the engine."
+  },
+  "fuel_rail": {
+    "assembly": "fuel",
+    "name": "Fuel rail",
+    "text": "The fuel rail is the silver pipe above the injectors. It holds fuel under pressure and feeds every injector."
+  },
+  "tie_rod": {
+    "assembly": "steering",
+    "name": "Tie rods",
+    "text": "The tie rods, shown in orange, connect the steering rack to the wheels. Each has a joint at the end that can wear loose over time."
+  },
+  "steering_rack": {
+    "assembly": "steering",
+    "name": "Steering rack",
+    "text": "The steering rack is a toothed bar, shown in blue inside its housing. A small gear on the steering column slides it left and right to turn the wheels."
+  },
+  "catalytic_converter": {
+    "assembly": "exhaust",
+    "name": "Catalytic converter",
+    "text": "Exhaust gas passes through a honeycomb inside the catalytic converter. Its coating turns most harmful gases into less harmful ones. It gets very hot."
+  },
+  "muffler": {
+    "assembly": "exhaust",
+    "name": "Muffler",
+    "text": "The muffler quiets the engine. Sound bounces around the chambers and pipes inside it before the gas leaves at the back."
+  },
+  "oxygen_sensor": {
+    "assembly": "exhaust",
+    "name": "Oxygen sensors",
+    "text": "The oxygen sensors, shown in blue, measure the exhaust gas before and after the converter. The engine computer uses that to adjust the fuel."
+  },
+  "tire": {
+    "assembly": "wheel_assembly",
+    "name": "Tire",
+    "text": "The tire is the only part that touches the road. It is mounted on the rim, which bolts to the hub."
+  },
+  "wheel_hub": {
+    "assembly": "wheel_assembly",
+    "name": "Wheel hub",
+    "text": "The hub, shown in blue, is what the wheel bolts to. It turns on the wheel bearing."
+  },
+  "wheel_bearing": {
+    "assembly": "wheel_assembly",
+    "name": "Wheel bearing",
+    "text": "The wheel bearing has small steel balls that roll between two rings. They let the hub spin freely while carrying the weight of the car."
+  }
+}

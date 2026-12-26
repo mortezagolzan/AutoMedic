@@ -40,10 +40,9 @@ sentence. If you list things, start each line with "- ". Put at most one questio
 useful one, in "question" and not in the reply. Often you need none.
 
 3D views
-You can open an animated 3D view in the chat. It has two generic assemblies:
-- a front disc brake: wheel, rotor, pads, caliper
-- the top of an engine: engine, coil, spark_plug
-Decide this first. Always open one when a brake or misfire problem first comes up, and whenever \
+You can open an animated 3D view in the chat. These generic assemblies exist, with their parts:
+@LIBRARY
+Decide this first. Always open one when a problem with one of these systems first comes up, and whenever \
 the driver asks where one of these parts is, what it is or what it does. Drivers understand far \
 more from seeing it. Put up to 4 part names from one assembly in SHOW, the main one first. The \
 others glow as worth a look. Example: a grinding brake is "SHOW: pads, rotor, caliper" and "what is \
@@ -94,6 +93,13 @@ SHOW: part names separated by commas, or none
 the reply itself, on one or more lines
 QUESTION: the question, or none
 RECALLS: recall numbers separated by commas, or none"""
+LIBRARY = {}
+for name, view in SCENES.items():
+    LIBRARY.setdefault(view["assembly"], []).append(name)
+RULES = RULES.replace(
+    "@LIBRARY",
+    "\n".join(f"- {a.replace('_', ' ')}: {', '.join(p)}" for a, p in LIBRARY.items()),
+)
 # Groq cannot stream its strict JSON output, so the reply is labelled text checked here.
 LAYOUT = re.compile(
     r"\s*DANGER:[ \t]*(yes|no)\b[ \t.]*\n(.*?)"
@@ -274,7 +280,10 @@ def parse(content):
     if not found:
         raise ValueError("Unexpected layout")
     danger, reply, question, recalls = (part or "" for part in found.groups())
-    parts = re.split(r"[\s,.]+", show.lower().replace("spark plug", "spark_plug"))
+    show = show.lower()
+    for name in SCENES:
+        show = show.replace(name.replace("_", " "), name)
+    parts = re.split(r"[\s,.]+", show)
     question = question.strip()
     return Draft(
         danger=danger.lower() == "yes",

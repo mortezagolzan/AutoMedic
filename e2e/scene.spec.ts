@@ -1,3 +1,4 @@
+import registry from "../visualization/component-registry.json" with { type: "json" };
 import { test, expect as baseExpect, type Page } from "@playwright/test";
 
 async function send(page: Page, text: string) {
@@ -68,9 +69,7 @@ test("Ignition view lifts the coil, and only one view runs at a time", async ({
   await expect(canvas(page)).toBeInViewport({ ratio: 0.95 });
   await expect(canvas(page)).toHaveCount(1);
   await page.getByRole("button", { name: /^Open the 3D view/ }).click();
-  await expect(
-    page.locator('[data-assembly="front_disc_brake"] canvas'),
-  ).toBeVisible();
+  await expect(page.locator('[data-assembly="brakes"] canvas')).toBeVisible();
   await expect(canvas(page)).toHaveCount(1);
   await page.getByText("How this was answered").last().click();
   await expect(
@@ -80,7 +79,9 @@ test("Ignition view lifts the coil, and only one view runs at a time", async ({
   await expect(canvas(page)).toHaveCount(0);
 });
 
-test("Reduced motion starts still, at the part", async ({ page }) => {
+test("Reduced motion starts still, at the part", async ({ page }, info) => {
+  // Only layout needs testing at both sizes.
+  test.skip(info.project.name === "mobile", "Not about layout");
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("./");
   await send(page, "Where is the caliper?");
@@ -89,7 +90,10 @@ test("Reduced motion starts still, at the part", async ({ page }) => {
   expect((await read(page)).wheel).toBe("0.000");
 });
 
-test("Without 3D support the description is still there", async ({ page }) => {
+test("Without 3D support the description is still there", async ({
+  page,
+}, info) => {
+  test.skip(info.project.name === "mobile", "Not about layout");
   await page.addInitScript(() => {
     HTMLCanvasElement.prototype.getContext = () => null;
   });
@@ -97,4 +101,36 @@ test("Without 3D support the description is still there", async ({ page }) => {
   await send(page, "Where is the caliper?");
   await expect(page.getByText(/3D is not available/)).toBeVisible();
   await expect(page.getByText(/caliper stays in place/).first()).toBeVisible();
+});
+
+test("Every assembly opens, moves and shows each of its parts", async ({
+  page,
+}, info) => {
+  test.skip(info.project.name === "mobile", "Not about layout");
+  test.setTimeout(300_000);
+  // A small window, because drawing without a graphics card is slow.
+  await page.setViewportSize({ width: 480, height: 560 });
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
+  await page.goto("./");
+  const parts = Object.entries(registry);
+  for (const assembly of new Set(parts.map(([, p]) => p.assembly))) {
+    const own = parts.filter(([, p]) => p.assembly === assembly);
+    await send(page, `Where is the ${own[0][0].replace("_", " ")}?`);
+    const view = page.locator(`[data-assembly="${assembly}"]`).last();
+    await expect(view.locator("canvas")).toBeVisible();
+    for (const [part, { name, text }] of own) {
+      await view.getByRole("button", { name, exact: true }).click();
+      await expect(view).toHaveAttribute("data-part", part);
+      await expect(view.getByText(text)).toBeVisible();
+    }
+    if (assembly === "ignition") continue;
+    const before = (await read(page)).phase;
+    await expect
+      .poll(async () => (await read(page)).phase, { timeout: 30_000 })
+      .not.toBe(before);
+  }
+  await expect(canvas(page)).toHaveCount(1);
+  expect(errors).toEqual([]);
 });

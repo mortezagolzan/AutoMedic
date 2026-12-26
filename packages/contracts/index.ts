@@ -1,7 +1,7 @@
 import { z } from "zod";
 import approved from "../../data/bulletin.json";
 import makes from "../../data/makes.json";
-import scenes from "../../data/scenes.json";
+import registry from "../../visualization/component-registry.json";
 
 // The page's security policy blocks generated code, so do not try it.
 z.config({ jitless: true });
@@ -90,33 +90,30 @@ export const note = z.strictObject({
   causes: z.array(z.string()).min(1).max(6),
   stop: z.string(),
 });
-export const component = z.enum([
-  "wheel",
-  "rotor",
-  "pads",
-  "caliper",
-  "engine",
-  "coil",
-  "spark_plug",
-]);
+type Part = keyof typeof registry;
+type Assembly = (typeof registry)[Part]["assembly"];
+export const component = z.enum(Object.keys(registry) as [Part, ...Part[]]);
 export const scene = z
   .strictObject({
-    assembly: z.enum(["front_disc_brake", "coil_on_plug"]),
+    assembly: z.enum(
+      Object.values(registry).map((p) => p.assembly) as [
+        Assembly,
+        ...Assembly[],
+      ],
+    ),
     focus: component,
-    action: z.string(),
     name: z.string(),
     text: z.string(),
     highlight: z.array(component).max(3),
     illustrative: z.literal(true),
   })
   .refine((s) => {
-    const known = scenes[s.focus];
+    const known = registry[s.focus];
     return (
       known.assembly === s.assembly &&
-      known.action === s.action &&
       known.name === s.name &&
       known.text === s.text &&
-      s.highlight.every((h) => scenes[h].assembly === s.assembly)
+      s.highlight.every((h) => registry[h].assembly === s.assembly)
     );
   });
 export type Scene = z.infer<typeof scene>;

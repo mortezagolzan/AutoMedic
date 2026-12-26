@@ -7,10 +7,10 @@ import pytest
 from pydantic import ValidationError
 
 from services import a2a
-from services.common import REVISION, SCENE_TOOL, SCENES, Answer, Scene
+from services.common import REVISION, ROOT, SCENE_TOOL, SCENES, Answer, Scene
 from services.launch import stack
 from services.policy import part, urgent
-from services.writer import parse
+from services.writer import RULES, parse
 from tests.test_recalls import ask, words
 
 
@@ -27,7 +27,7 @@ def scenes(answer):
 def test_A12_shows_the_caliper(service):
     answer = ask(service, "Where is the caliper?")
     (scene,) = scenes(answer)
-    assert (scene["assembly"], scene["focus"]) == ("front_disc_brake", "caliper")
+    assert (scene["assembly"], scene["focus"]) == ("brakes", "caliper")
     assert scene["illustrative"] is True
     assert "caliper stays in place" in words(answer)
     assert "What problem" not in words(answer)
@@ -37,8 +37,8 @@ def test_A13_shows_the_spark_plug(service):
     answer = ask(service, "Show me where the spark plug is.")
     assert "note" not in [b["type"] for b in answer["blocks"]]
     (scene,) = scenes(answer)
-    assert scene["assembly"] == "coil_on_plug"
-    assert (scene["focus"], scene["action"]) == ("spark_plug", "reveal_plug")
+    assert scene["assembly"] == "ignition"
+    assert scene["focus"] == "spark_plug"
     assert not any("url" in name.lower() for name in scene)
 
 
@@ -111,7 +111,7 @@ def test_only_reviewed_views_are_accepted():
     for change in (
         {"text": "This is your car."},
         {"action": "spin_everything"},
-        {"assembly": "coil_on_plug"},
+        {"assembly": "ignition"},
         {"highlight": ["coil"]},
         {"url": "https://example.org/model.glb"},
     ):
@@ -126,12 +126,26 @@ def test_the_model_can_only_name_parts_in_the_library():
 
     assert show("SHOW: pads, rotor") == ["pads", "rotor"]
     assert show("SHOW: Spark plug, coil.") == ["spark_plug", "coil"]
+    assert show("SHOW: Serpentine belt, battery") == ["serpentine_belt", "battery"]
     assert show("SHOW: none") == show("") == []
     assert show("SHOW: turbocharger, https://x.test/a.glb") == []
 
 
+def test_every_part_has_a_model_and_the_ai_knows_it():
+    folders = {p.name for p in (ROOT / "visualization/assemblies").iterdir()}
+    for name, view in SCENES.items():
+        assert Scene(**view).focus == name
+        assert view["assembly"] in folders
+        code = ROOT / "visualization/assemblies" / view["assembly"] / "index.js"
+        assert f"{name}: {{" in code.read_text()
+        assert name in RULES
+        # The backup understands a plain question about each part too.
+        assert part(f"what is the {name.replace('_', ' ')}?") == name
+
+
 def test_words_that_only_mention_a_part_do_not_open_a_view():
     assert part("my brake pads squeal") is None
+    assert part("what is wrong with my battery") is None
     assert part("what is a rotor?") == "rotor"
     assert part("where are the brake pads") == "pads"
 

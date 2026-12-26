@@ -333,12 +333,16 @@ def digest(value):
     return hashlib.sha256(value.encode()).hexdigest()
 
 
+# Raised only while the browser tests run, which open many chats from one address.
+ROOM = int(os.environ.get("TEST_BUDGET_FACTOR", "1"))
+
+
 def budget(key, maximum):
     minute = int(time.time()) // 60
     with db:
         changed = db.execute(
             "INSERT INTO budget_counters VALUES(?,1,?) ON CONFLICT(bucket) DO UPDATE SET used=used+1 WHERE used<?",
-            (f"{key}:{minute}", (minute + 1) * 60, maximum),
+            (f"{key}:{minute}", (minute + 1) * 60, maximum * ROOM),
         )
     if not changed.rowcount:
         raise HTTPException(429, "Retry next minute")

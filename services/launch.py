@@ -46,7 +46,7 @@ def stack(
     base = {
         k: v
         for k, v in os.environ.items()
-        if k in ("PATH", "HOME", "TMPDIR", "LANG", "SYSTEMROOT")
+        if k in ("PATH", "HOME", "TMPDIR", "LANG", "SYSTEMROOT", "TEST_BUDGET_FACTOR")
     }
     base.update(LANGSMITH_TRACING="false", LANGCHAIN_TRACING_V2="false")
     if trace:

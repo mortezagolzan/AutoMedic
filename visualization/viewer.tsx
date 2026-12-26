@@ -1,21 +1,19 @@
 import { useEffect, useRef, useState } from "react";
-import type { Scene } from "../../packages/contracts";
-import scenes from "../../data/scenes.json";
-import type { Part, Viewer } from "./viewer.js";
+import type { Scene } from "../packages/contracts";
+import registry from "./component-registry.json";
+import type { Part, Stage } from "./stage.js";
 
-const library: Record<Scene["assembly"], Part[]> = {
-  front_disc_brake: ["wheel", "rotor", "pads", "caliper"],
-  coil_on_plug: ["engine", "coil", "spark_plug"],
-};
 // Only one 3D view runs at a time. Opening another closes it.
 let closeOther: (() => void) | undefined;
 
 export function SceneCard({ scene }: { scene: Scene }) {
-  const parts = library[scene.assembly];
-  const brakes = scene.assembly === "front_disc_brake";
+  const parts = (Object.keys(registry) as Part[]).filter(
+    (p) => registry[p].assembly === scene.assembly,
+  );
   const stage = useRef<HTMLDivElement>(null);
   const label = useRef<HTMLSpanElement>(null);
-  const viewer = useRef<Viewer>(null);
+  const viewer = useRef<Stage>(null);
+  const [can, setCan] = useState<{ playing: boolean; demo?: string }>();
   const [part, setPart] = useState<Part>(scene.focus);
   const [open, setOpen] = useState(true);
   const [state, setState] = useState<"loading" | "ready" | "failed">("loading");
@@ -25,7 +23,7 @@ export function SceneCard({ scene }: { scene: Scene }) {
   useEffect(() => {
     if (!open) return;
     let gone = false;
-    let made: Viewer | undefined;
+    let made: Stage | undefined;
     const close = () => setOpen(false);
     closeOther?.();
     closeOther = close;
@@ -33,11 +31,11 @@ export function SceneCard({ scene }: { scene: Scene }) {
     const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
     setPaused(reduced);
     // The 3D code is large, so it loads only when a view is needed.
-    import("./viewer.js")
-      .then(({ createViewer }) => {
+    import("./stage.js")
+      .then(async ({ createStage, load }) => {
+        const build = await load(scene.assembly);
         if (gone || !stage.current) return;
-        made = createViewer(stage.current, {
-          parts,
+        made = createStage(stage.current, build, {
           highlight: scene.highlight,
           reduced,
           onPart: setPart,
@@ -51,6 +49,7 @@ export function SceneCard({ scene }: { scene: Scene }) {
           onLost: () => setState("failed"),
         });
         viewer.current = made;
+        setCan({ playing: made.playing, demo: made.demo });
         made.open(scene.focus);
         setState("ready");
       })
@@ -66,7 +65,7 @@ export function SceneCard({ scene }: { scene: Scene }) {
   useEffect(() => {
     if (state === "ready") stage.current?.scrollIntoView({ block: "nearest" });
   }, [state]);
-  const also = scene.highlight.map((p) => scenes[p].name.toLowerCase());
+  const also = scene.highlight.map((p) => registry[p].name.toLowerCase());
   return (
     <figure className="scene" data-assembly={scene.assembly} data-part={part}>
       {!open ? (
@@ -81,7 +80,7 @@ export function SceneCard({ scene }: { scene: Scene }) {
         <div className="stage" ref={stage}>
           {state === "loading" && <p className="flat">Loading the 3D view…</p>}
           <span ref={label} className="pin" hidden>
-            {scenes[part].name}
+            {registry[part].name}
           </span>
         </div>
       )}
@@ -94,20 +93,18 @@ export function SceneCard({ scene }: { scene: Scene }) {
                 aria-pressed={p === part}
                 onClick={() => viewer.current?.show(p)}
               >
-                {scenes[p].name}
+                {registry[p].name}
               </button>
             ))}
           </div>
           <div role="group" aria-label="View controls">
-            {brakes && (
-              <>
-                <button onClick={() => viewer.current?.brake()}>
-                  Press the brake
-                </button>
-                <button onClick={() => viewer.current?.toggle()}>
-                  {paused ? "Play" : "Pause"}
-                </button>
-              </>
+            {can?.demo && (
+              <button onClick={() => viewer.current?.act()}>{can.demo}</button>
+            )}
+            {can?.playing && (
+              <button onClick={() => viewer.current?.toggle()}>
+                {paused ? "Play" : "Pause"}
+              </button>
             )}
             <button
               aria-label="Zoom in"
@@ -128,7 +125,7 @@ export function SceneCard({ scene }: { scene: Scene }) {
         </div>
       )}
       <figcaption>
-        <p aria-live="polite">{scenes[part].text}</p>
+        <p aria-live="polite">{registry[part].text}</p>
         {also.length > 0 && open && state !== "failed" && (
           <p>Glowing parts are also worth a look: {also.join(", ")}.</p>
         )}
