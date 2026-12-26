@@ -143,6 +143,17 @@ def test_the_backup_answer_shows_the_problem_once(service):
         assert len(kinds) <= 1
 
 
+def test_the_backup_shows_a_part_named_anywhere(service):
+    text = (
+        "my mechanic says i have a problem in my muffler! can you show me what it is?"
+    )
+    answer = ask(service, text)
+    (scene,) = scenes(answer)
+    assert (scene["assembly"], scene["focus"]) == ("exhaust", "muffler")
+    assert "quiets the engine" in words(answer)
+    assert not scenes(ask(service, "hello there"))
+
+
 def test_every_part_has_a_model_and_the_ai_knows_it():
     folders = {p.name for p in (ROOT / "visualization/assemblies").iterdir()}
     for name, view in SCENES.items():

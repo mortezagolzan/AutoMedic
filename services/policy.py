@@ -28,9 +28,8 @@ def problem(text):
 
 
 # Used only when the model is unavailable. Otherwise the model decides what to show.
-ASKS = re.compile(
-    r"\b(?:where|show|what)(?:'s| is| are| does| do| exactly| me| where| my| the| an?)* "
-    r"(?P<part>"
+PART = (
+    r"\b(?:"
     + "|".join(
         rf"(?P<{part}>{re.escape(view['name'].lower().removesuffix('s'))}"
         rf"|{part.replace('_', ' ').removesuffix('s')})"
@@ -39,12 +38,22 @@ ASKS = re.compile(
     )
     + r")s?\b"
 )
+NAMED = re.compile(PART)
+ASKS = re.compile(
+    r"\b(?:where|show|what)(?:'s| is| are| does| do| exactly| me| where| my| the| an?)* "
+    + PART
+)
 
 
-def part(text):
+def part(text, words=ASKS):
     """The part in a question such as "where is the caliper?", if any."""
-    found = ASKS.search(" ".join(text.lower().replace("’", "'").split()))
+    found = words.search(" ".join(text.lower().replace("’", "'").split()))
     return found and next(p for p in SCENES if found[p])
+
+
+def named(text):
+    """Any part the message names, however it is worded."""
+    return part(text, NAMED)
 
 
 def vehicle(text, prior, year):

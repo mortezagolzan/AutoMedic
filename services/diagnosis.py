@@ -31,7 +31,7 @@ from services.common import (
     uid,
 )
 from services.mcp import tools
-from services.policy import part, problem
+from services.policy import named, part, problem
 from services.store import Store, StoreError
 from services.vehicles import makers, recognize, related, show, vin_check
 from services.writer import write
@@ -209,6 +209,13 @@ def general(text, facts, finding, asking):
             finding["mechanicQuestion"] = ""
             finding["unknowns"] = [
                 "Prices, shops and appointments are not available in this demo. I can help with car problems."
+            ]
+        elif not asking and not gap and (component := named(text)):
+            finding["mechanicQuestion"] = ""
+            finding["componentIds"] = [component]
+            finding["unknowns"] = [
+                SCENES[component]["text"],
+                "What does the car do, such as a noise, smell, warning light or shake?",
             ]
         elif not asking and not gap:
             finding["mechanicQuestion"] = ""
