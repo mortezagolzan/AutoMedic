@@ -175,5 +175,7 @@ def test_words_that_only_mention_a_part_do_not_open_a_view():
 
 def test_braking_softly_is_not_a_soft_pedal():
     assert not urgent("grinding noise when I brake softly")
+    assert not urgent("it squeals when I press the brake all the way down")
+    assert not urgent("I cant break the bolt loose")
     assert urgent("the brake pedal is soft")
     assert urgent("my brakes feel softer than before")

@@ -397,3 +397,17 @@ test("Dark by default, and a switch to light is remembered", async ({
   expect(await shade()).toBe("rgb(33, 33, 33)");
   expect(errors).toEqual([]);
 });
+
+test("A sinking brake pedal is urgent, even when it is misspelled", async ({
+  page,
+}) => {
+  await page.goto("./");
+  const input = page.getByRole("textbox", { name: "Message" });
+  await input.fill("grinding noise when I brake softly");
+  await expect(page.getByRole("alert")).toHaveCount(0);
+  await input.fill("now when i press the break it goes all the way down!");
+  await expect(page.getByRole("alert")).toContainText("Avoid further driving");
+  await input.press("Enter");
+  await expect(page.getByText("Immediate safety")).toBeVisible();
+  await expect(page.locator(".scene")).toHaveCount(0);
+});

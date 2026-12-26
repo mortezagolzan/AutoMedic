@@ -152,7 +152,15 @@ def test_safety_on_followup_precedes_pending_diagnosis(services):
 
 
 @pytest.mark.parametrize(
-    "text", ["I can’t stop", "My brakes failed", "The pedal sank to the floor"]
+    "text",
+    [
+        "I can’t stop",
+        "My brakes failed",
+        "The pedal sank to the floor",
+        "now when i press the break it goes all the way down! it was fine before",
+        "my breaks are not working",
+        "I cant break",
+    ],
 )
 def test_emergency_phrases(text):
     assert urgent(text)
