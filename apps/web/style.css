@@ -367,11 +367,31 @@ a.source:hover {
   color: inherit;
   text-underline-offset: 3px;
 }
+/* The card unrolls from top to bottom. Its space is kept from the start, so nothing moves. */
 .prices {
+  --unroll: calc(0.6s + 0.6s * var(--tables, 1));
   margin: 16px 0;
   border: 1px solid var(--line);
   border-radius: 16px;
   overflow: hidden;
+  animation: unroll var(--unroll) cubic-bezier(0.4, 0, 0.3, 1) backwards;
+}
+.prices ~ * {
+  animation: appear 0.3s 1.2s backwards;
+}
+@keyframes unroll {
+  from {
+    clip-path: inset(0 0 100% 0);
+    opacity: 0.3;
+  }
+  to {
+    clip-path: inset(0);
+  }
+}
+@keyframes appear {
+  from {
+    opacity: 0;
+  }
 }
 .prices p {
   margin: 0;

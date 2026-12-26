@@ -473,6 +473,11 @@ test("Prices come in a table marked as a demo, with real store links", async ({
     await expect(link).toHaveAttribute("href", url);
     await expect(link).toHaveAttribute("rel", "noreferrer");
   }
+  // It unrolls from top to bottom, unless the driver prefers less motion.
+  const motion = () => card.evaluate((e) => getComputedStyle(e).animationName);
+  expect(await motion()).toBe("unroll");
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  expect(await motion()).toBe("none");
   // The table fits a phone without scrolling sideways.
   expect(
     await card.evaluate(

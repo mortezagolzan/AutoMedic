@@ -1,3 +1,4 @@
+import type { CSSProperties } from "react";
 import type { Quotes } from "../../packages/contracts";
 
 const money = new Intl.NumberFormat("en-CA", {
@@ -11,7 +12,11 @@ const shipping = (cents?: number) =>
 export function PriceCard({ offers }: { offers: Quotes }) {
   const listed = offers.quotes.some((q) => q.offers.length);
   return (
-    <section className="prices" aria-label="Part prices">
+    <section
+      className="prices"
+      aria-label="Part prices"
+      style={{ "--tables": offers.quotes.length } as CSSProperties}
+    >
       {listed && (
         <p className="sample">
           <b>Demo prices, not real offers</b>
