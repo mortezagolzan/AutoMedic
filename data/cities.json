@@ -1,0 +1,121 @@
+[
+  {
+    "name": "St. John's",
+    "province": "NL",
+    "also": ["st johns", "saint johns"],
+    "lat": 47.5615,
+    "lon": -52.7126
+  },
+  {
+    "name": "Halifax",
+    "province": "NS",
+    "also": ["dartmouth"],
+    "lat": 44.6488,
+    "lon": -63.5752
+  },
+  {
+    "name": "Moncton",
+    "province": "NB",
+    "also": [],
+    "lat": 46.0878,
+    "lon": -64.7782
+  },
+  {
+    "name": "Québec City",
+    "province": "QC",
+    "also": ["quebec city", "quebec"],
+    "lat": 46.8139,
+    "lon": -71.208
+  },
+  {
+    "name": "Montréal",
+    "province": "QC",
+    "also": ["montreal"],
+    "lat": 45.5019,
+    "lon": -73.5674
+  },
+  {
+    "name": "Ottawa",
+    "province": "ON",
+    "also": [],
+    "lat": 45.4215,
+    "lon": -75.6972
+  },
+  {
+    "name": "Toronto",
+    "province": "ON",
+    "also": ["gta"],
+    "lat": 43.6532,
+    "lon": -79.3832
+  },
+  {
+    "name": "Mississauga",
+    "province": "ON",
+    "also": [],
+    "lat": 43.589,
+    "lon": -79.6441
+  },
+  {
+    "name": "Hamilton",
+    "province": "ON",
+    "also": [],
+    "lat": 43.2557,
+    "lon": -79.8711
+  },
+  {
+    "name": "London",
+    "province": "ON",
+    "also": [],
+    "lat": 42.9849,
+    "lon": -81.2453
+  },
+  {
+    "name": "Winnipeg",
+    "province": "MB",
+    "also": [],
+    "lat": 49.8954,
+    "lon": -97.1385
+  },
+  {
+    "name": "Regina",
+    "province": "SK",
+    "also": [],
+    "lat": 50.4452,
+    "lon": -104.6189
+  },
+  {
+    "name": "Saskatoon",
+    "province": "SK",
+    "also": [],
+    "lat": 52.1332,
+    "lon": -106.67
+  },
+  {
+    "name": "Calgary",
+    "province": "AB",
+    "also": [],
+    "lat": 51.0447,
+    "lon": -114.0719
+  },
+  {
+    "name": "Edmonton",
+    "province": "AB",
+    "also": [],
+    "lat": 53.5461,
+    "lon": -113.4938
+  },
+  {
+    "name": "Vancouver",
+    "province": "BC",
+    "also": [],
+    "lat": 49.2827,
+    "lon": -123.1207
+  },
+  {
+    "name": "Victoria",
+    "province": "BC",
+    "also": [],
+    "lat": 48.4284,
+    "lon": -123.3656
+  }
+]

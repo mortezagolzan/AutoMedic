@@ -536,3 +536,41 @@ test("The browser tab shows the AutoMedic logo", async ({ page }) => {
     expect(reply.headers()["content-type"]).toMatch(/^image\//);
   }
 });
+
+// Mississauga, a village far from every listed city, and a driver who says no.
+for (const [name, where, expected] of [
+  ["allowed", { latitude: 43.6, longitude: -79.65 }, "Mississauga"],
+  ["far away", { latitude: 55.1, longitude: -105.3 }, "outside our cities"],
+  ["blocked", undefined, "Please type your city"],
+] as const)
+  test(`The driver's location finds the city: ${name}`, async ({
+    page,
+    context,
+  }) => {
+    const sent: string[] = [];
+    page.on("request", (r) => sent.push(r.url() + (r.postData() ?? "")));
+    if (where) {
+      await context.grantPermissions(["geolocation"]);
+      await context.setGeolocation(where);
+    }
+    await page.goto("./");
+    const input = page.getByRole("textbox", { name: "Message" });
+    await input.fill("Can you find me a mechanic?");
+    await input.press("Enter");
+    const card = page.getByRole("region", { name: "Repair shops" });
+    if (name === "allowed") {
+      // Nothing to type: the city is sent for the driver, in plain sight.
+      await expect(page.getByText(`I’m in ${expected}`)).toBeVisible();
+      await expect(card).toContainText(expected);
+    } else {
+      await expect(page.getByText(expected)).toBeVisible();
+      await input.fill("Toronto");
+      await input.press("Enter");
+      await expect(card).toContainText("Toronto");
+    }
+    await expect(page.getByRole("button", { name: /my location/ })).toHaveCount(
+      0,
+    );
+    // The position itself never leaves the page.
+    for (const text of sent) expect(text).not.toMatch(/43\.6|79\.65|55\.1/);
+  });

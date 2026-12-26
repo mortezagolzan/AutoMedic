@@ -273,6 +273,7 @@ export const answer = z.strictObject({
   model: z.string().max(60).optional(),
   blocks: z.array(block).min(1),
   taskId: id.optional(),
+  needs: z.literal("city").optional(),
   steps: z.array(step).default([]),
 });
 export type Answer = z.infer<typeof answer>;

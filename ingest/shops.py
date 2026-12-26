@@ -11,26 +11,8 @@ from pathlib import Path
 import httpx
 
 API = "https://overpass-api.de/api/interpreter"
-# City, province, other names, and the centre that distances are measured from.
-CITIES = [
-    ("St. John's", "NL", ["st johns", "saint johns"], 47.5615, -52.7126),
-    ("Halifax", "NS", ["dartmouth"], 44.6488, -63.5752),
-    ("Moncton", "NB", [], 46.0878, -64.7782),
-    ("Québec City", "QC", ["quebec city", "quebec"], 46.8139, -71.2080),
-    ("Montréal", "QC", ["montreal"], 45.5019, -73.5674),
-    ("Ottawa", "ON", [], 45.4215, -75.6972),
-    ("Toronto", "ON", ["gta"], 43.6532, -79.3832),
-    ("Mississauga", "ON", [], 43.5890, -79.6441),
-    ("Hamilton", "ON", [], 43.2557, -79.8711),
-    ("London", "ON", [], 42.9849, -81.2453),
-    ("Winnipeg", "MB", [], 49.8954, -97.1385),
-    ("Regina", "SK", [], 50.4452, -104.6189),
-    ("Saskatoon", "SK", [], 52.1332, -106.6700),
-    ("Calgary", "AB", [], 51.0447, -114.0719),
-    ("Edmonton", "AB", [], 53.5461, -113.4938),
-    ("Vancouver", "BC", [], 49.2827, -123.1207),
-    ("Victoria", "BC", [], 48.4284, -123.3656),
-]
+# Written by hand. Distances are measured from these centres. The page reads it too.
+CITIES = json.loads((Path(__file__).parents[1] / "data/cities.json").read_text())
 RADIUS = 12_000
 # The map tags these as car repair too, but they do not fix brakes or engines.
 OTHER = re.compile(
@@ -103,7 +85,8 @@ def choose(items, lat, lon):
 def main(target):
     cities, dated = [], None
     with httpx.Client(timeout=90, headers={"User-Agent": "shop-list-import/1"}) as web:
-        for name, province, also, lat, lon in CITIES:
+        for city in CITIES:
+            lat, lon = city["lat"], city["lon"]
             query = (
                 f'[out:json][timeout:60];nwr["shop"="car_repair"]["name"]'
                 f"(around:{RADIUS},{lat},{lon});out tags center;"
@@ -120,9 +103,12 @@ def main(target):
             data = reply.raise_for_status().json()
             dated = data["osm3s"]["timestamp_osm_base"][:10]
             shops = choose(data["elements"], lat, lon)
-            print(f"{name}: {len(shops)} of {len(data['elements'])}", file=sys.stderr)
+            print(
+                f"{city['name']}: {len(shops)} of {len(data['elements'])}",
+                file=sys.stderr,
+            )
             cities.append(
-                {"name": name, "province": province, "also": also, "shops": shops}
+                {k: city[k] for k in ("name", "province", "also")} | {"shops": shops}
             )
             time.sleep(2)
     Path(target).write_text(

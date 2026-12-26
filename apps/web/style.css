@@ -481,6 +481,25 @@ a.source:hover {
 .stores a:hover {
   background: var(--hover);
 }
+.locate {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin: 4px 0 16px;
+  font-size: 14px;
+  color: var(--soft);
+}
+.locate button {
+  padding: 6px 14px;
+  border: 1px solid var(--edge);
+  border-radius: 999px;
+  background: none;
+  color: var(--ink);
+}
+.locate button:hover {
+  background: var(--hover);
+}
 .shops tbody th {
   font-weight: 500;
 }

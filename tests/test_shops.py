@@ -98,6 +98,7 @@ def test_the_model_names_the_city_and_our_code_adds_the_list(chat):
     answer = ask(config, "my brakes grind, find me a mechanic in halifax")
     (found,) = lists(answer)
     assert found["city"] == "Halifax, NS"
+    assert "needs" not in answer
     assert 1 <= len(found["shops"]) <= 6
     assert found["search"].startswith(MAP_SEARCH)
     assert "shops below" in words(answer)
@@ -119,6 +120,8 @@ def test_the_city_is_asked_for_and_never_guessed(chat):
         "text": "Which city are you in?",
     }
     assert "below" not in words(first)
+    # The page may offer to find the city.
+    assert first["needs"] == "city"
     groq.plan = lambda model: (
         200,
         GOOD | {"shops": "Calgary" if len(groq.seen) > 1 else "ask"},

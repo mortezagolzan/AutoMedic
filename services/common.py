@@ -508,5 +508,7 @@ class Answer(Strict):
         Text | Source | RecallBlock | NoteBlock | SceneBlock | OffersBlock | ShopsBlock
     ] = Field(min_length=1)
     taskId: UUID | None = None
+    # Set when the reply asks for the city, so the page can offer to find it.
+    needs: Literal["city"] | None = None
     # How the answer was made, for the activity panel.
     steps: list[Step] = []

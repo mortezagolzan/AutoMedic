@@ -266,6 +266,7 @@ async def diagnose(state: State):
         city = where = None
     if where == "ask":
         city = "ask"
+        answer.needs = "city"
     if where == "ask" and not any(b.type == "question" for b in answer.blocks):
         answer.blocks.append(Text(type="question", text="Which city are you in?"))
     return {
