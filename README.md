@@ -2,6 +2,8 @@
 
 AutoMedic is a Canadian English symptom chat demo. Milestone 1 checks a single US manufacturer bulletin and suggests a question to take to a technician.
 
+**[Open the live demo](https://automedic.onrender.com)**. It runs on a free service that sleeps when idle, so the first visit can take a minute or more to start. Try this message:
+
 > I’m parked. My 2017 Hyundai Elantra shakes at idle. Steady light, P0302.
 
 Reply **2.0 L** when asked about the engine. The answer should link [Hyundai 20-FL-001H, page 1](https://static.nhtsa.gov/odi/tsbs/2020/MC-10172218-0001.pdf#page=1) and flag Canadian applicability as unverified. A **1.6 L** reply should produce an evidence gap. Use **Reset chat** before discussing a different vehicle.
@@ -15,18 +17,22 @@ React + TypeScript → POST /v1/chat → Python coordinator (FastAPI + LangGraph
                                         ↓ A2A 1.0 JSON-RPC
                                     Diagnosis service
                                         ↓ Streamable HTTP MCP
-                                    Knowledge service → SQLite FTS5
+                                    Knowledge service → bulletin search
+                                                            (Cloudflare D1 or SQLite FTS5)
 ```
 
 - The coordinator checks safety before delegation on every turn. An urgent braking report interrupts routine requests. The English rules have limited coverage and require professional review before wider use.
 - The [A2A client](services/a2a.py) validates a pinned Agent Card and calls SendMessage, GetTask or CancelTask over HTTP. An engine clarification resumes the same task and context. A terminal finding carries source IDs.
 - [Diagnosis](services/diagnosis.py) uses the Python MCP SDK 1.30.0 with revision 2025-11-25. It initializes a session, discovers tools and calls only `search_technical_bulletins` on the private [Knowledge server](services/knowledge.py) at `/mcp`. A missing binding or rejected source returns an unavailable response.
-- Three Python services use private HTTP networks in Compose or loopback in the optional development runner. Each pair uses its own credential. Session and task state live in separate in-memory databases with a 30-minute expiry. The browser holds the session bearer in memory. Reset clears the coordinator session.
-- The [Oracle ARM64 deployment](infra/README.md) runs Caddy, the React build, all three services and the evidence volume on one VM. Only Caddy publishes ports. No production deployment, model inference, parts pricing, 3D scenes, bookings or external outreach is enabled.
+- Three Python services talk over loopback on Render and in the development runner, or over private networks in Compose. Each pair uses its own credential. The browser holds the session bearer in memory, so reloading the page starts a new chat.
+- Sessions and tasks expire after 30 minutes without a completed turn. On Render they live in Cloudflare D1, so a chat continues after the service restarts, and **Reset chat** deletes them. Elsewhere they live in memory and a restart clears them.
+- The [Render deployment](infra/render/README.md) serves the React build and all three services from one container. Only the coordinator is public. A small Cloudflare Worker accepts a fixed list of database operations, so Render holds no Cloudflare account token.
+- An [Oracle ARM64 bundle](infra/README.md) is kept as an alternative. It is built and tested in CI but has not been deployed.
+- Model inference, parts pricing, 3D scenes, bookings and external outreach are not part of Milestone 1.
 
 ## Review in GitHub Actions
 
-Open [M1 runs](https://github.com/mortezagolzan/AutoMedic/actions/workflows/m1.yml). Pull requests and pushes to main run the workflow. Once the workflow is on the default branch, **Run workflow** also starts a manual check. The standard Linux runner installs pinned Python dependencies and uses `npm ci`, then checks formatting, types, web build, Python tests and desktop/mobile Playwright flows. The native ARM64 runner builds the container images, recreates the stack, checks the private routes and database, and repeats the browser tests through Caddy. Neither runner needs cloud credentials.
+Open [M1 runs](https://github.com/mortezagolzan/AutoMedic/actions/workflows/m1.yml). Pull requests and pushes to main run the workflow. Once the workflow is on the default branch, **Run workflow** also starts a manual check. The standard Linux runner installs pinned Python dependencies and uses `npm ci`, then checks formatting, types, web build, Python tests and desktop/mobile Playwright flows. The native ARM64 runner builds the container images, recreates the stack, checks the private routes and database, and repeats the browser tests through Caddy. The Render job runs the container at 0.1 CPU and 512 MB with a local D1 emulator, restarts it in the middle of a chat and repeats the browser tests. No job needs cloud credentials. If the main and Render jobs pass, the tested image is published to `ghcr.io/mortezagolzan/automedic`, tagged with the commit.
 
 Download **m1-review** within three days for two screenshots and redacted traces. A01 records discovery, MCP initialization, tool discovery, the tool result and the completed A2A response. A04 should contain only the safety event. A05 should show a failed task. Each acceptance case runs against both an in-memory fixture and a read-only database built from the [SQLite migration](data/knowledge.sql). The separate **automedic-linux-arm64** artifact contains the prebuilt VM bundle.
 
@@ -61,4 +67,4 @@ The default demo uses the in-memory fixture. To open a verified file instead, ru
 EVIDENCE_DB=knowledge.sqlite npm start
 ```
 
-The application no longer reads Cloudflare credentials. Keep any old development tokens outside Git and out of the VM bundle.
+The local demo does not use Cloudflare. Keep any development tokens outside Git and out of the container images.

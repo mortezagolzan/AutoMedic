@@ -1,5 +1,7 @@
 # Milestone 1 on one Oracle ARM VM
 
+This is an alternative that has not been deployed. The live demo uses [Render](render/README.md).
+
 The deployment target is an Ubuntu ARM64 VM with Docker Engine and the Compose plugin. GitHub Actions builds both images. No compilation, external database, model API, container registry account or Git checkout is required on the VM.
 
 ## Provisioning
