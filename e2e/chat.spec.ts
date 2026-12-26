@@ -379,3 +379,21 @@ test("The page stays where the driver is reading while a reply arrives", async (
     await expect(reply.getByText(`Question ${turn}`)).toBeInViewport();
   }
 });
+
+test("Dark by default, and a switch to light is remembered", async ({
+  page,
+}) => {
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  const shade = () =>
+    page.evaluate(() => getComputedStyle(document.body).backgroundColor);
+  await page.goto("./");
+  expect(await shade()).toBe("rgb(33, 33, 33)");
+  await page.getByRole("button", { name: "Switch to light mode" }).click();
+  expect(await shade()).toBe("rgb(255, 255, 255)");
+  await page.reload();
+  expect(await shade()).toBe("rgb(255, 255, 255)");
+  await page.getByRole("button", { name: "Switch to dark mode" }).click();
+  expect(await shade()).toBe("rgb(33, 33, 33)");
+  expect(errors).toEqual([]);
+});

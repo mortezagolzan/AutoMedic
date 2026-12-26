@@ -9,7 +9,7 @@ const examples = [
   "I hear a grinding noise when I brake",
   "My car is overheating",
   "What does a thermostat do?",
-  "Any recalls for my 2017 Hyundai Elantra?",
+  "My steering wheel shakes on the highway",
 ];
 const base = import.meta.env.VITE_API_BASE_URL;
 const api = base === "/" ? window.location.origin : base?.replace(/\/$/, "");
@@ -141,6 +141,27 @@ const Status = ({ busy, text }: { busy: boolean; text: string }) => (
     {text}
   </div>
 );
+/** Dark by default. The choice is remembered in this browser. */
+function ThemeButton() {
+  const root = document.documentElement;
+  const [dark, setDark] = useState(root.dataset.theme === "dark");
+  function change() {
+    const theme = dark ? "light" : "dark";
+    root.dataset.theme = theme;
+    setDark(!dark);
+    try {
+      localStorage.setItem("theme", theme);
+    } catch {
+      // Storage is blocked. The choice lasts until the page closes.
+    }
+  }
+  const label = dark ? "Switch to light mode" : "Switch to dark mode";
+  return (
+    <button className="ghost" aria-label={label} title={label} onClick={change}>
+      <Icon name={dark ? "sun" : "moon"} />
+    </button>
+  );
+}
 type Entry = { question: string; writing?: string; reply?: Answer };
 function Chat() {
   const token = useRef("");
@@ -319,14 +340,17 @@ function Chat() {
           </svg>
           AutoMedic
         </div>
-        <button
-          className="ghost"
-          aria-label="Reset chat"
-          disabled={busy || !history.length}
-          onClick={reset}
-        >
-          <Icon name="new" /> New chat
-        </button>
+        <div className="actions">
+          <ThemeButton />
+          <button
+            className="ghost"
+            aria-label="Reset chat"
+            disabled={busy || !history.length}
+            onClick={reset}
+          >
+            <Icon name="new" /> New chat
+          </button>
+        </div>
       </header>
       <main className={history.length ? "" : "empty"}>
         {!api ? (
