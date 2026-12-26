@@ -1,6 +1,6 @@
 # AutoMedic
 
-AutoMedic is a Canadian English symptom chat demo. Milestone 1 checks a single US manufacturer bulletin and suggests a question to take to a technician.
+AutoMedic is a Canadian English symptom chat demo. It checks a US manufacturer bulletin and Canadian recalls for the Hyundai Elantra, then suggests a question to take to a technician.
 
 **[Open the live demo](https://automedic.onrender.com)**. It runs on a free service that sleeps when idle, so the first visit can take a minute or more to start. Try this message:
 
@@ -9,6 +9,8 @@ AutoMedic is a Canadian English symptom chat demo. Milestone 1 checks a single U
 Reply **2.0 L** when asked about the engine. The answer should link [Hyundai 20-FL-001H, page 1](https://static.nhtsa.gov/odi/tsbs/2020/MC-10172218-0001.pdf#page=1) and flag Canadian applicability as unverified. A **1.6 L** reply should produce an evidence gap. Use **Reset chat** before discussing a different vehicle.
 
 The [seed](data/bulletin.json) contains an original summary and a link. It covers certain US 2017 Elantra AD/ADA 2.0 L vehicles with P0300–P0304. A technician must confirm applicability and check for revisions. A code alone cannot establish a failed component or roadworthiness.
+
+Ask **Any recalls for my 2017 Hyundai Elantra?** to see brake and ignition recalls from Transport Canada. A match is for the model and year only, so the answer links to Hyundai Canada’s own VIN check. AutoMedic never needs a VIN. [How recalls are imported](ingest/README.md)
 
 ## How the request travels
 
@@ -23,11 +25,11 @@ React + TypeScript → POST /v1/chat → Python coordinator (FastAPI + LangGraph
 
 - The coordinator checks safety before delegation on every turn. An urgent braking report interrupts routine requests. The English rules have limited coverage and require professional review before wider use.
 - The [A2A client](services/a2a.py) validates a pinned Agent Card and calls SendMessage, GetTask or CancelTask over HTTP. An engine clarification resumes the same task and context. A terminal finding carries source IDs.
-- [Diagnosis](services/diagnosis.py) uses the Python MCP SDK 1.30.0 with revision 2025-11-25. It initializes a session, discovers tools and calls only `search_technical_bulletins` on the private [Knowledge server](services/knowledge.py) at `/mcp`. A missing binding or rejected source returns an unavailable response.
+- [Diagnosis](services/diagnosis.py) uses the Python MCP SDK 1.30.0 with revision 2025-11-25. It initializes a session, discovers tools and calls only `search_technical_bulletins` and `check_vehicle_recalls` on the private [Knowledge server](services/knowledge.py) at `/mcp`. A missing binding or rejected source returns an unavailable response.
 - Three Python services talk over loopback. Each pair uses its own credential. The browser holds the session bearer in memory, so reloading the page starts a new chat.
 - Sessions and tasks expire after 30 minutes without a completed turn. On Render they live in Cloudflare D1, so a chat continues after the service restarts, and **Reset chat** deletes them. Elsewhere they live in memory and a restart clears them.
 - The [Render deployment](infra/render/README.md) serves the React build and all three services from one container. Only the coordinator is public. A small Cloudflare Worker accepts a fixed list of database operations, so Render holds no Cloudflare account token.
-- Model inference, parts pricing, 3D scenes, bookings and external outreach are not part of Milestone 1.
+- Model inference, parts pricing, 3D scenes, bookings and external outreach are not included yet.
 
 ## Review in GitHub Actions
 
@@ -35,14 +37,15 @@ Open [M1 runs](https://github.com/mortezagolzan/AutoMedic/actions/workflows/m1.y
 
 Download **m1-review** within three days for two screenshots and redacted traces. A01 records discovery, MCP initialization, tool discovery, the tool result and the completed A2A response. A04 should contain only the safety event. A05 should show a failed task. Each acceptance case runs against both an in-memory fixture and a read-only database built from the [SQLite migration](data/knowledge.sql).
 
-| Case | Required outcome                                             |
-| ---- | ------------------------------------------------------------ |
-| A01  | Conditional US citation, exact page and Canadian uncertainty |
-| A02  | One engine question, same task, preserved code and year      |
-| A03  | No matching evidence for the wrong engine                    |
-| A04  | Immediate braking warning, no delegation                     |
-| A05  | Missing Knowledge binding, no fabricated answer              |
-| A06  | Deny cross-session task access through both APIs             |
+| Case | Required outcome                                                |
+| ---- | --------------------------------------------------------------- |
+| A01  | Conditional US citation, exact page and Canadian uncertainty    |
+| A02  | One engine question, same task, preserved code and year         |
+| A03  | No matching evidence for the wrong engine                       |
+| A04  | Immediate braking warning, no delegation                        |
+| A05  | Missing Knowledge binding, no fabricated answer                 |
+| A06  | Deny cross-session task access through both APIs                |
+| A07  | Repeatable recall import, model-level scope, external VIN check |
 
 [Case definitions](tests/cases.json) · [Executable tests](tests/test_acceptance.py) · [Browser scenarios](e2e/chat.spec.ts)
 

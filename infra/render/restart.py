@@ -80,6 +80,10 @@ assert any(
     block.get("source", {}).get("id") == "HMA-20-FL-001H-P1"
     for block in answer["blocks"]
 )
+recalls = call("/v1/chat", turn("Any recalls for my 2017 Hyundai Elantra?"), other)
+assert [b["recall"]["number"] for b in recalls["blocks"] if b["type"] == "recall"] == [
+    "2017-055"
+]
 call("/v1/session", token=token, method="DELETE", status=204)
 call(path, token=token, status=401)
 print("Restart, replay, isolation, citation and reset verified")

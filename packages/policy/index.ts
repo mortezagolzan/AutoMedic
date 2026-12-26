@@ -15,7 +15,7 @@ export function extract(text: string, previous: Facts = {}): Facts {
   const code = s.match(/\b[PBCU]\d{4}\b/)?.[0];
   const elantra = /\bELANTRA\b/.test(s);
   const other =
-    /\b(?:KIA|FORD|HONDA|TOYOTA|MAZDA|NISSAN|CHEVROLET|BMW|SONATA|TUCSON|ACCENT|CIVIC|COROLLA|ELANTRA GT)\b/.test(
+    /\b(?:KIA|FORD|HONDA|TOYOTA|MAZDA|NISSAN|CHEVROLET|BMW|SONATA|TUCSON|ACCENT|CIVIC|COROLLA|ELANTRA (?:GT|TOURING))\b/.test(
       s,
     );
   const platform = s.match(/\b(ADA|AD|MD|CN7|GD|PD)\b/)?.[0];

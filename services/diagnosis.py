@@ -4,6 +4,7 @@ import asyncio
 import os
 import re
 import time
+from contextlib import suppress
 
 import httpx
 from fastapi import FastAPI, HTTPException, Request
@@ -13,11 +14,14 @@ from pydantic import TypeAdapter, ValidationError
 
 from services.a2a import CARD, DISCOVERY, Control, Send, Task
 from services.common import (
+    RECALL_TOOL,
     REVISION,
     TLS,
     TOOL,
     TTL,
     Query,
+    RecallQuery,
+    RecallResults,
     Results,
     authorized,
     database,
@@ -38,6 +42,7 @@ async def unavailable(request, exc):
     return JSONResponse({"detail": "Storage unavailable"}, status_code=503)
 
 
+FIRST_RECALL_YEAR = 2008
 calls = TypeAdapter(Send | Control)
 
 
@@ -53,13 +58,33 @@ async def card(request: Request):
     return CARD
 
 
-async def lookup(facts):
-    try:
-        query = Query.model_validate(facts.model_dump())
-    except ValidationError:
-        return None
+def wanted(facts):
+    """Bulletins cover ignition codes. Recalls answer brake or recall questions."""
+    bulletin = recall = None
+    if facts.system not in ("brakes", "all"):
+        with suppress(ValidationError):
+            bulletin = Query.model_validate(
+                facts.model_dump(exclude={"system", "recalls"})
+            )
+    if facts.recalls or facts.system == "brakes":
+        with suppress(ValidationError):
+            recall = RecallQuery(
+                year=facts.year,
+                make=facts.make,
+                model=facts.model,
+                # Only a brake question narrows the list. Never hide other recalls.
+                system="brakes" if facts.system == "brakes" else None,
+            )
+    return bulletin, recall
+
+
+async def lookup(bulletin, recall):
+    """Return the bulletin and the recalls. A failed recall check returns None for it."""
+    if not bulletin and not recall:
+        return None, None
     url = os.environ["KNOWLEDGE_URL"] + "/mcp"
     headers = {"Authorization": "Bearer " + os.environ["KNOWLEDGE_KEY"]}
+    item = found = None
     async with (
         asyncio.timeout(15 if store.url else 4),
         httpx.AsyncClient(
@@ -72,25 +97,80 @@ async def lookup(facts):
         if hello.protocolVersion != REVISION:
             raise ValueError("Protocol revision mismatch")
         tools = (await session.list_tools()).tools
-        if [t.name for t in tools] != [TOOL] or not tools[0].outputSchema:
+        if {t.name for t in tools} != {TOOL, RECALL_TOOL} or not all(
+            t.outputSchema for t in tools
+        ):
             raise ValueError("Invalid catalogue")
-        result = await session.call_tool(
-            TOOL, {"vehicle": query.model_dump(exclude_none=True)}
-        )
-        if result.isError:
-            raise ValueError("Search failed")
-        items = Results.model_validate(result.structuredContent).bulletins
-    if not items:
-        return None
-    item = items[0]
-    if (
-        query.code not in item.codes
-        or query.year != item.vehicle["year"]
-        or (query.engine and query.engine != item.vehicle["engine"])
-        or (query.platform and query.platform not in item.vehicle["platforms"])
+
+        async def call(tool, query):
+            result = await session.call_tool(
+                tool, {"vehicle": query.model_dump(exclude_none=True)}
+            )
+            if result.isError:
+                raise ValueError("Search failed")
+            return result.structuredContent
+
+        if bulletin:
+            items = Results.model_validate(await call(TOOL, bulletin)).bulletins
+            item = items[0] if items else None
+        if recall:
+            try:
+                found = RecallResults.model_validate(await call(RECALL_TOOL, recall))
+                if any(
+                    (r.year, r.make, r.model)
+                    != (recall.year, recall.make, recall.model)
+                    or (recall.system and r.system != recall.system)
+                    for r in found.recalls
+                ):
+                    raise ValueError("Recall for another vehicle")
+            except (ValueError, McpError):
+                found = None
+                if not bulletin:
+                    raise
+    if item and (
+        bulletin.code not in item.codes
+        or bulletin.year != item.vehicle["year"]
+        or (bulletin.engine and bulletin.engine != item.vehicle["engine"])
+        or (bulletin.platform and bulletin.platform not in item.vehicle["platforms"])
     ):
         raise ValueError("Conflicting evidence")
-    return item
+    return item, found
+
+
+def recall_answer(facts, query, found):
+    """Notes and caveats for the recall part of an answer."""
+    label = "brake " if facts.system == "brakes" else ""
+    if facts.make == "other" or facts.model == "other":
+        return [
+            "This demo has recall data for the Hyundai Elantra only, not the Elantra GT or Touring. Search Transport Canada’s recall database for your vehicle."
+        ], []
+    if not query:
+        return [
+            "I need the model and year to check recalls. This demo covers the Hyundai Elantra from 2008."
+        ], []
+    if query.year < FIRST_RECALL_YEAR:
+        return [
+            f"This demo has recall data from model year {FIRST_RECALL_YEAR}. Search Transport Canada’s recall database for a {query.year} vehicle."
+        ], []
+    if not found:
+        return ["Recall data is unavailable right now. Please try again later."], []
+    car = f"{query.year} Hyundai Elantra"
+    count = len(found.recalls)
+    note = (
+        f"Transport Canada lists {count} {label}recall{'' if count == 1 else 's'} for the {car} in this demo’s data."
+        if count
+        else f"This demo’s data has no {label}recall for the {car}. That does not mean there are none."
+    )
+    caveats = [
+        f"This checks model and year only, using data from {found.dataDate}. It cannot tell whether your car is affected or already repaired. Hyundai Canada can check your VIN on its own site: please don’t enter it here.",
+        "Only recalls for brakes and some ignition faults are included. Others may exist.",
+    ]
+    if label:
+        caveats.insert(
+            0,
+            "A recall does not show what is causing a noise or symptom. If your brakes feel weak or the pedal changes, avoid driving and arrange a tow.",
+        )
+    return [note], caveats
 
 
 async def assess(msg):
@@ -111,7 +191,8 @@ async def assess(msg):
 
     facts = msg.parts[0].data.facts
     try:
-        source = await lookup(facts)
+        bulletin, recall = wanted(facts)
+        source, found = await lookup(bulletin, recall)
     except (
         httpx.HTTPError,
         ValueError,
@@ -123,6 +204,14 @@ async def assess(msg):
         return notice(
             "TASK_STATE_FAILED",
             "Source unavailable. Try again later or ask a technician.",
+        )
+    asking = facts.recalls or facts.system == "brakes"
+    if asking and not recall and not msg.taskId and facts.make != "other":
+        return notice(
+            "TASK_STATE_INPUT_REQUIRED",
+            "What model year is your Elantra?"
+            if facts.model
+            else "Which model and year is your vehicle?",
         )
     if source and not facts.engine and not msg.taskId:
         return notice(
@@ -152,6 +241,19 @@ async def assess(msg):
             "componentIds": ["coil"],
             "sources": [source.model_dump()],
         }
+    if asking:
+        notes, caveats = recall_answer(facts, recall, found)
+        finding["notes"] = notes
+        finding["recalls"] = [r.model_dump() for r in found.recalls] if found else []
+        if not bulletin:
+            # A recall question alone has no code to explain.
+            finding["unknowns"] = []
+            finding["mechanicQuestion"] = (
+                "Is my car included in this recall, and has the repair been done?"
+                if finding["recalls"]
+                else "Are there open recalls for my car, and what does inspection show?"
+            )
+        finding["unknowns"] += caveats
     return {
         **base,
         "status": {"state": "TASK_STATE_COMPLETED"},

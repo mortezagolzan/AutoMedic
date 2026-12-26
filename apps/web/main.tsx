@@ -190,7 +190,7 @@ function Chat() {
       </header>
       <main>
         <div className="mode">
-          Deterministic demo <span>·</span> One US bulletin
+          Deterministic demo <span>·</span> One US bulletin and Canadian recalls
         </div>
         {!api ? (
           <section>
@@ -255,6 +255,33 @@ function Chat() {
                               {b.source.id} · {b.source.applicability}
                             </span>
                           </a>
+                        ) : b.type === "recall" ? (
+                          <div key={j} className="source recall">
+                            <a
+                              href={b.recall.url}
+                              target="_blank"
+                              rel="noreferrer"
+                            >
+                              <b>Transport Canada recall {b.recall.number} ↗</b>
+                            </a>
+                            <span>
+                              Issued {b.recall.issued} · {b.recall.year}{" "}
+                              {b.recall.make} {b.recall.model} · model and year
+                              match only
+                            </span>
+                            <p>{b.recall.text}</p>
+                            <a
+                              href={b.recall.vinCheckUrl}
+                              target="_blank"
+                              rel="noreferrer"
+                            >
+                              Check your VIN on Hyundai Canada’s site ↗
+                            </a>
+                            <span>
+                              Contains information licensed under the Open
+                              Government Licence – Canada.
+                            </span>
+                          </div>
                         ) : (
                           <p key={j}>{b.text}</p>
                         ),

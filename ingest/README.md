@@ -5,7 +5,13 @@
 - `recalls.json` holds the cleaned recalls and their vehicles.
 - `manifest.json` records the source, licence, checksum, retrieval time, row counts, rejection reasons and coverage.
 
-The [Recall snapshot workflow](../.github/workflows/ingest.yml) does this on GitHub and keeps both files for 14 days. Nothing is loaded into the live database yet.
+The [Recall snapshot workflow](../.github/workflows/ingest.yml) does this on GitHub and keeps both files for 14 days. The full snapshot is not loaded into any database.
+
+The app uses a smaller part, `data/recalls.sql`, which holds only Hyundai Elantra models. To update it, download the workflow’s `recalls.json` and run:
+
+```sh
+python -m ingest.seed recalls.json HYUNDAI ELANTRA > data/recalls.sql
+```
 
 ## Rules
 

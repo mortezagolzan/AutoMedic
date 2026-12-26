@@ -17,6 +17,8 @@ export const facts = z.strictObject({
     .string()
     .regex(/^[PBCU]\d{4}$/)
     .optional(),
+  system: z.enum(["brakes", "ignition", "all"]).optional(),
+  recalls: z.boolean().optional(),
 });
 export type Facts = z.infer<typeof facts>;
 export const query = facts.extend({
@@ -48,6 +50,28 @@ export const evidence = z.strictObject({
   usage: z.string(),
 });
 export type Evidence = z.infer<typeof evidence>;
+export const vinCheck =
+  "https://www.hyundaicanada.com/en/owners-section/recalls";
+const recallPage =
+  "https://wwwapps.tc.gc.ca/Saf-Sec-Sur/7/VRDB-BDRV/search-recherche/detail.aspx?lang=eng&rn=";
+export const recall = z
+  .strictObject({
+    id: z.string().regex(/^TC-\d{7}$/),
+    kind: z.literal("recall"),
+    number: z.string().regex(/^\d{4}-\d{3}$/),
+    market: z.literal("CA"),
+    issued: z.iso.date(),
+    system: z.enum(["brakes", "ignition"]),
+    text: z.string().min(1).max(4000),
+    url: z.string(),
+    year: z.number().int(),
+    make: z.literal("Hyundai"),
+    model: z.literal("Elantra"),
+    applicability: z.literal("model and year only"),
+    vinCheckUrl: z.literal(vinCheck),
+  })
+  .refine((r) => r.url === recallPage + r.id.slice(3));
+export type Recall = z.infer<typeof recall>;
 export const results = z.strictObject({ bulletins: z.array(evidence).max(1) });
 export const finding = z
   .strictObject({
@@ -57,6 +81,8 @@ export const finding = z
         sourceIds: z.array(z.literal(approved.id)).min(1),
       }),
     ),
+    notes: z.array(z.string()).default([]),
+    recalls: z.array(recall).max(5).default([]),
     unknowns: z.array(z.string()),
     mechanicQuestion: z.string(),
     componentIds: z.array(z.string()),
@@ -78,6 +104,7 @@ export const block = z.discriminatedUnion("type", [
   z.strictObject({ type: z.literal("text"), text: z.string() }),
   z.strictObject({ type: z.literal("question"), text: z.string() }),
   z.strictObject({ type: z.literal("source"), source: evidence }),
+  z.strictObject({ type: z.literal("recall"), recall }),
 ]);
 export const answer = z.strictObject({
   turnId: id,

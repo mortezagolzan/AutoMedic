@@ -14,7 +14,7 @@ The Worker accepts only the operations in [queries.py](../../services/queries.py
 
 Run these from the repository root with Wrangler 4 signed in to the target account.
 
-1. Create a D1 database and load the bulletin from `data/knowledge.sql`.
+1. Create a D1 database and load the bulletin from `data/knowledge.sql`. Then load `data/corpus.sql` and `data/recalls.sql`. The last two are safe to repeat.
 2. Run `.venv/bin/python -m infra.render.build`. It writes `worker.js` and `migration.sql` to `infra/render/dist/`.
 3. Apply the migration with `wrangler d1 execute <database> --remote --file infra/render/dist/migration.sql`. It only adds tables, indexes and triggers, and is safe to repeat.
 4. In a copy of `wrangler.json` outside Git, set the real database name and ID. Keep `dist/worker.js` beside it and run `wrangler deploy`.
@@ -35,7 +35,7 @@ Render supplies `PORT` and `RENDER_EXTERNAL_URL`. Leave the Docker command empty
 
 ## Update and roll back
 
-Take the commit from a successful [M1 run](https://github.com/mortezagolzan/AutoMedic/actions/workflows/m1.yml) with a **publish** job and set that tag as the image in Render. To roll back, set the previous tag. If `queries.py` or the SQL files changed, apply the migration and deploy the Worker first.
+Take the commit from a successful [M1 run](https://github.com/mortezagolzan/AutoMedic/actions/workflows/m1.yml) with a **publish** job and set that tag as the image in Render. To roll back, set the previous tag. If `queries.py` or the SQL files changed, load the new SQL, apply the migration and deploy the Worker first.
 
 To replace the secret, update it in the Worker and in Render. Chat is unavailable until both match.
 

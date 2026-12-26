@@ -104,3 +104,30 @@ test("Chat when an extension blocks the readiness check", async ({ page }) => {
   await page.getByRole("button", { name: "Reset chat" }).click();
   await expect(page.getByText(/What engine size/)).toHaveCount(0);
 });
+
+test("Show a Canadian recall with an external VIN check", async ({ page }) => {
+  await page.goto("./");
+  const input = page.getByRole("textbox", { name: "Message" });
+  await input.fill("Any recalls for my 2017 Hyundai Elantra?");
+  await input.press("Enter");
+  await expect(
+    page.getByRole("link", { name: /Transport Canada recall 2017-055/ }),
+  ).toHaveAttribute("href", /rn=2017055$/);
+  await expect(page.getByText(/model and year match only/)).toBeVisible();
+  await expect(page.getByText(/Open Government Licence/)).toBeVisible();
+  await expect(
+    page.getByRole("link", { name: /Check your VIN/ }),
+  ).toHaveAttribute(
+    "href",
+    "https://www.hyundaicanada.com/en/owners-section/recalls",
+  );
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  ).toBe(true);
+  await page.screenshot({
+    path: "review/recall-" + test.info().project.name + ".png",
+    fullPage: true,
+  });
+});

@@ -21,7 +21,7 @@ def extract(text: str, prior: Facts):
     s = text.upper()
     changes = {}
     if re.search(
-        r"\b(KIA|FORD|HONDA|TOYOTA|MAZDA|NISSAN|CHEVROLET|SONATA|TUCSON|ACCENT|CIVIC|COROLLA|ELANTRA GT|BMW)\b",
+        r"\b(KIA|FORD|HONDA|TOYOTA|MAZDA|NISSAN|CHEVROLET|SONATA|TUCSON|ACCENT|CIVIC|COROLLA|ELANTRA (?:GT|TOURING)|BMW)\b",
         s,
     ):
         changes.update(make="other", model="other")
@@ -35,4 +35,18 @@ def extract(text: str, prior: Facts):
         changes["code"] = code[0]
     if platform := re.search(r"\b(ADA|AD|MD|CN7|GD|PD)\b", s):
         changes["platform"] = platform[0] if platform[0] in ("AD", "ADA") else "other"
+    brakes = re.search(r"\bBRAK|\bROTORS?\b|\bCALIPERS?\b", s)
+    ignition = re.search(
+        r"\bIGNITION\b|\bSPARK PLUG|\bCOILS?\b|\bMISFIR|\bSHAK|\bIDLE\b|\bP030\d\b", s
+    )
+    asked = re.search(r"\bRECALL", s)
+    # A short reply such as "2.0 L" keeps the current topic.
+    if brakes or ignition or asked:
+        changes["recalls"] = bool(asked)
+        if brakes and ignition:
+            changes["system"] = None
+        elif brakes:
+            changes["system"] = "brakes"
+        else:
+            changes["system"] = "ignition" if ignition else "all"
     return Facts.model_validate(prior.model_dump() | changes)

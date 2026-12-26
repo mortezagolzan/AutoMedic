@@ -116,6 +116,12 @@ h1 {
 .source span {
   font-size: 14px;
 }
+.recall a {
+  color: inherit;
+}
+.recall p {
+  margin: 4px 0;
+}
 .driver {
   max-width: 85%;
   margin: 24px 0 24px auto;

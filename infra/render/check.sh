@@ -6,6 +6,8 @@ echo "::add-mask::$D1_GATEWAY_KEY"
 cd infra/render
 printf 'D1_GATEWAY_KEY=%s\n' "$D1_GATEWAY_KEY" > .dev.vars
 wrangler d1 execute DB --local --file ../../data/knowledge.sql
+wrangler d1 execute DB --local --file ../../data/corpus.sql
+wrangler d1 execute DB --local --file ../../data/recalls.sql
 wrangler d1 execute DB --local --file dist/migration.sql
 wrangler dev --local --ip 127.0.0.1 --port 8787 > "$RUNNER_TEMP/worker.log" 2>&1 &
 trap 'kill $! || true' EXIT
