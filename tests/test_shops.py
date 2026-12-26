@@ -1,0 +1,229 @@
+"""The Shops agent, its map listings and when they may be shown."""
+
+import re
+from uuid import uuid4
+
+import httpx
+import pytest
+from pydantic import ValidationError
+
+from ingest.shops import choose, phone, website
+from services import a2a
+from services.common import MAP, MAP_SEARCH, REVISION, SHOP_TOOL, Shop, Shops
+from services.launch import stack
+from services.policy import town, wants_shop
+from services.writer import RULES, parse
+from tests.test_recalls import ask, words
+from tests.test_writer import GOOD, running
+
+BELOW = (
+    "The shops below are not rated, so call first. Tell them when the noise happens."
+)
+
+
+@pytest.fixture(scope="module")
+def shared(tmp_path_factory):
+    with running(tmp_path_factory.mktemp("shops") / "trace.jsonl") as (config, groq):
+        yield config, groq
+
+
+@pytest.fixture
+def chat(shared):
+    config, groq = shared
+    groq.reset()
+
+    def says(**changes):
+        groq.plan = lambda model: (200, GOOD | {"question": None} | changes)
+
+    return config, groq, says
+
+
+def lists(answer):
+    return [b["found"] for b in answer["blocks"] if b["type"] == "shops"]
+
+
+def test_A16_the_listings_are_real_dated_and_credited():
+    assert MAP["licence"] == "ODbL 1.0"
+    assert "OpenStreetMap" in MAP["attribution"]
+    assert re.fullmatch(r"\d{4}-\d{2}-\d{2}", MAP["dataDate"])
+    for city in MAP["cities"]:
+        shops = [Shop(**s) for s in city["shops"]]
+        assert shops, city["name"]
+        assert all(s.phone or s.website for s in shops)
+        assert shops == sorted(shops, key=lambda s: s.km)
+        assert town(city["name"]) is city
+        assert city["name"] in RULES
+
+
+def test_the_import_keeps_only_shops_a_driver_can_reach():
+    def item(n, name, lat=43.65, **tags):
+        return {
+            "type": "node",
+            "id": n,
+            "lat": lat,
+            "lon": -79.38,
+            "tags": {"name": name, "phone": "+1 416 555 0123"} | tags,
+        }
+
+    found = choose(
+        [
+            item(1, "Far Garage", 43.70),
+            item(2, "Near Garage"),
+            item(3, "Near Garage", 43.69),
+            item(4, "No Contact", phone=""),
+            item(5, "Speedy Glass"),
+            item(6, "Trusty Auto", 43.68),
+            item(7, "Closed Garage", **{"disused:shop": "car_repair"}),
+        ],
+        43.65,
+        -79.38,
+    )
+    assert [s["name"] for s in found] == ["Near Garage", "Trusty Auto", "Far Garage"]
+    assert found[0]["phone"] == "416-555-0123"
+    assert phone("12345") is None
+    assert website("javascript:alert(1)") is None
+    assert website("shop.example.ca") == "https://shop.example.ca"
+
+
+def test_city_names_are_understood():
+    for text in ("st. johns, NL", "Saint John's", "St John’s"):
+        assert town(text)["name"] == "St. John's"
+    assert town("Montréal") is town("montreal")
+    assert town("Kelowna") is None
+
+
+def test_the_model_names_the_city_and_our_code_adds_the_list(chat):
+    config, groq, says = chat
+    says(shops="Halifax", reply=BELOW)
+    answer = ask(config, "my brakes grind, find me a mechanic in halifax")
+    (found,) = lists(answer)
+    assert found["city"] == "Halifax, NS"
+    assert 1 <= len(found["shops"]) <= 6
+    assert found["search"].startswith(MAP_SEARCH)
+    assert "shops below" in words(answer)
+    assert [s["name"] for s in answer["steps"]][-2:] == [
+        "Shops agent (A2A)",
+        "Map listings (MCP)",
+    ]
+    # The model never sees a listing.
+    assert found["shops"][0]["name"] not in groq.sent()
+
+
+def test_the_city_is_asked_for_and_never_guessed(chat):
+    config, groq, says = chat
+    says(shops="ask", reply=BELOW)
+    first = ask(config, "find me a mechanic")
+    assert not lists(first)
+    assert first["blocks"][-1] == {
+        "type": "question",
+        "text": "Which city are you in?",
+    }
+    assert "below" not in words(first)
+    groq.plan = lambda model: (
+        200,
+        GOOD | {"shops": "Calgary" if len(groq.seen) > 1 else "ask"},
+    )
+    groq.seen.clear()
+    assert lists(ask(config, "find me a mechanic", "calgary"))
+    assert "SHOPS: ask" in groq.seen[-1][1]["messages"][2]["content"]
+
+
+def test_another_city_gets_a_map_search(chat):
+    config, _, says = chat
+    says(shops="Kelowna, BC")
+    (found,) = lists(ask(config, "mechanic in Kelowna BC?"))
+    assert found["shops"] == []
+    assert found["search"] == MAP_SEARCH + "car+repair+Kelowna%2C+BC"
+
+
+def test_a_first_danger_message_shows_no_shops(chat):
+    config, _, says = chat
+    says(shops="Toronto", danger=True, reply=BELOW)
+    answer = ask(config, "no brakes! mechanic in toronto?")
+    assert answer["urgency"] == "urgent"
+    assert not lists(answer)
+    assert "tow truck" in words(answer)
+    assert lists(ask(config, "no brakes!", "mechanic in toronto?"))
+
+
+def test_prices_and_shops_come_together(chat):
+    config, _, says = chat
+    told = "The prices below are made up. The shops below are not rated, so call first."
+    says(shops="Toronto", prices=["brake pads"], reply=told)
+    answer = ask(config, "2017 Hyundai Elantra pads price and a shop in Toronto")
+    assert [b["type"] for b in answer["blocks"]] == ["text", "offers", "shops"]
+    assert told in words(answer)
+    # Only the sentence about the list that is missing changes.
+    says(shops="Toronto", prices=["brake pads"], reply=told)
+    answer = ask(config, "pads price and a shop in Toronto")
+    assert "shops below" in words(answer)
+    assert "prices below" not in words(answer)
+
+
+def test_only_a_plain_city_name_is_used():
+    def city(line):
+        return parse(f"DANGER: no\nHi.\nQUESTION: none\nRECALLS: none\n{line}").shops
+
+    assert city("SHOPS: St. John's, NL") == "St. John's, NL"
+    assert city("SHOPS: Québec City") == "Québec City"
+    assert city("SHOPS: Ask") == "ask"
+    assert city("SHOPS: none") is None
+    assert city("") is None
+    assert city("SHOPS: https://x.test/<b>") is None
+
+
+def test_unexpected_links_and_order_are_rejected():
+    far, near = (
+        {"id": f"node/{n}", "name": "Garage", "km": km} for n, km in ((1, 3), (2, 1))
+    )
+    good = {"city": "Toronto", "dataDate": "2026-12-26", "search": MAP_SEARCH + "x"}
+    assert Shops(**good, shops=[near, far])
+    for change in ({"shops": [far, near]}, {"shops": [], "search": "https://x.test"}):
+        with pytest.raises(ValidationError):
+            Shops(**(good | change))
+    with pytest.raises(ValidationError):
+        Shop(**near, website="javascript:alert(1)")
+
+
+def test_backup_without_the_model():
+    assert wants_shop("find me a mechanic near me", []) == "ask"
+    assert wants_shop("any good garage in Montréal?", []) == "Montréal"
+    assert wants_shop("I live in Toronto and my brakes squeal", []) is None
+    with stack(test=True) as config:
+        first = ask(config, "Can you find me a mechanic?")
+        assert "Which city" in words(first)
+        assert lists(ask(config, "Can you find me a mechanic?", "Toronto"))
+        assert not lists(ask(config, "My brakes failed, find a mechanic in Toronto"))
+
+        # Each side needs its own key.
+        body = a2a.shops_message(uuid4(), uuid4(), "Toronto").model_dump(
+            mode="json", exclude_none=True
+        )
+        headers = {"A2A-Version": "1.0", "x-owner": "a" * 64}
+        call = {
+            "jsonrpc": "2.0",
+            "id": 1,
+            "method": "tools/call",
+            "params": {"name": SHOP_TOOL, "arguments": {"city": "Toronto"}},
+        }
+        registry = {
+            "Accept": "application/json, text/event-stream",
+            "MCP-Protocol-Version": REVISION,
+        }
+        with httpx.Client(base_url=config["shops"], trust_env=False) as client:
+            for key, status in (("pkey", 403), ("mkey", 403), ("rkey", 200)):
+                auth = {"Authorization": "Bearer " + config[key]}
+                sent = client.post("/a2a", json=body, headers=headers | auth)
+                assert sent.status_code == status
+            for key, status in (("rkey", 403), ("mkey", 200)):
+                auth = {"Authorization": "Bearer " + config[key]}
+                sent = client.post("/mcp", json=call, headers=registry | auth)
+                assert sent.status_code == status
+
+
+def test_the_answer_survives_without_the_shops_agent(tmp_path):
+    with running(tmp_path / "trace.jsonl", without_shops=True) as (config, groq):
+        groq.plan = lambda model: (200, GOOD | {"shops": "Toronto"})
+        answer = ask(config, "find a mechanic in Toronto")
+        assert "low refrigerant" in words(answer)
+        assert "shop list is unavailable" in words(answer)

@@ -36,10 +36,13 @@ GOOD = {
 }
 
 
-def labelled(reply, question, recalls, danger, show=(), missing=None, prices=()):
+def labelled(
+    reply, question, recalls, danger, show=(), missing=None, prices=(), shops=None
+):
     return (
         f"DANGER: {'yes' if danger else 'no'}\nSHOW: {', '.join(show) or 'none'}\n"
         f"MISSING: {missing or 'none'}\nPRICES: {', '.join(prices) or 'none'}\n"
+        f"SHOPS: {shops or 'none'}\n"
         f"{reply}\n"
         f"QUESTION: {question or 'none'}\nRECALLS: {', '.join(recalls) or 'none'}"
     )
@@ -527,7 +530,7 @@ def test_checked_sentences_arrive_before_the_reply_is_finished(chat):
         reply=f"{LONG} {unsafe} Ask for a pressure test.\n- Check the fan."
     )
     # Groq stops inside the second sentence until the first one has arrived here.
-    groq.pause_at = len(LONG) + len("DANGER: no\nSHOW: none\nMISSING: none\n") + 8
+    groq.pause_at = labelled(f"{LONG} ", None, [], False).index(LONG) + len(LONG) + 8
     events = stream(config, "My AC blows warm air", seen=lambda e: groq.go_on.set())
     assert events[0] == ("draft", {"text": LONG})
     assert [name for name, _ in events].count("answer") == 1
@@ -674,3 +677,13 @@ def test_the_same_view_is_not_opened_twice(fresh):
     assert scene_focus(first, "show me the pads again") == ["pads"]
     then(show=["wheel_bearing"])
     assert scene_focus(first, "could it be the bearing?") == ["wheel_bearing"]
+
+
+def test_a_driver_who_forgot_the_model_gets_names_from_our_data(fresh):
+    config, groq = fresh
+    ask(config, "any recall for my volvo 2020?", "I can't remember the model")
+    data = json.loads(groq.seen[-1][1]["messages"][-2]["content"].split("\n")[1])
+    assert "XC90" in data["modelsOfThisMake"]
+    assert not any("Polestar" in m for m in data["modelsOfThisMake"])
+    ask(config, "any recall for my 2020 Volvo XC90?")
+    assert "modelsOfThisMake" not in groq.seen[-1][1]["messages"][-2]["content"]

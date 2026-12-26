@@ -35,6 +35,12 @@ SCENES = {
 # Made-up shops and prices, for the demo only.
 CATALOGUE = {p["name"]: p for p in json.loads((ROOT / "data/parts.json").read_text())}
 MOST_PARTS = 3
+SHOP_TOOL = "find_nearby_mechanics"
+SHOPS_SKILL = "find-shops"
+# Real repair shops from OpenStreetMap, made by ingest/shops.py.
+MAP = json.loads((ROOT / "data/shops.json").read_text())
+MOST_SHOPS = 6
+MAP_SEARCH = "https://www.google.com/maps/search/?api=1&query="
 SEED = json.loads((ROOT / "data/bulletin.json").read_text())
 NOTES = {n["id"]: n for n in json.loads((ROOT / "data/notes.json").read_text())}
 MOST_RECALLS = 40
@@ -329,6 +335,39 @@ class Quotes(Strict):
     demo: Literal[True] = True
 
 
+City = Annotated[str, Field(pattern=r"^[^\W\d_][\w .,'’-]{1,59}$")]
+
+
+class Shop(Strict):
+    """One public map listing. Nobody has checked or rated it."""
+
+    id: Annotated[str, Field(pattern=r"^(?:node|way|relation)/\d+$")]
+    name: Annotated[str, Field(min_length=2, max_length=80)]
+    address: Annotated[str, Field(max_length=120)] | None = None
+    phone: Annotated[str, Field(pattern=r"^\d{3}-\d{3}-\d{4}$")] | None = None
+    website: Annotated[str, Field(pattern=r"^https?://\S+$", max_length=200)] | None = (
+        None
+    )
+    # Straight line from the city centre, never from the driver.
+    km: Annotated[float, Field(ge=0, le=50)]
+
+
+class Shops(Strict):
+    city: City
+    # Empty when the city is not in our data. The map search still works.
+    shops: list[Shop] = Field(max_length=MOST_SHOPS)
+    dataDate: Annotated[str, Field(pattern=r"^\d{4}-\d{2}-\d{2}$")]
+    search: Annotated[str, Field(max_length=400)]
+
+    @model_validator(mode="after")
+    def closest_first(self):
+        if not self.search.startswith(MAP_SEARCH):
+            raise ValueError("Unexpected map link")
+        if self.shops != sorted(self.shops, key=lambda s: s.km):
+            raise ValueError("Shops out of order")
+        return self
+
+
 class Step(Strict):
     """One stage of an answer, with nothing the driver wrote."""
 
@@ -355,6 +394,8 @@ class Line(Strict):
     prices: list[PartName] = Field(default=[], max_length=MOST_PARTS)
     # Set when the prices wait for the driver to name the car.
     waiting: bool = False
+    # The city this message listed repair shops for, or "ask" if it asked for one.
+    shops: City | None = None
 
 
 class Draft(Strict):
@@ -368,6 +409,8 @@ class Draft(Strict):
     missing: Annotated[str, Field(pattern=r"^[a-z][a-z -]{1,39}$")] | None = None
     # Parts the driver wants to buy or know the price of.
     prices: list[PartName] = Field(default=[], max_length=MOST_PARTS)
+    # The driver's city if they want a repair shop, or "ask" if it is not known.
+    shops: City | None = None
 
 
 class Written(Draft):
@@ -384,6 +427,11 @@ class PartsResult(Strict):
     steps: list[Step] = []
 
 
+class ShopsResult(Strict):
+    found: Shops
+    steps: list[Step] = []
+
+
 class Finding(Strict):
     steps: list[Step] = []
     written: Written | None = None
@@ -393,6 +441,7 @@ class Finding(Strict):
     mechanicQuestion: str
     componentIds: list[str]
     prices: list[PartName] = Field(default=[], max_length=MOST_PARTS)
+    shops: City | None = None
     sources: list[Evidence] = Field(max_length=1)
     guidance: Note | None = None
     recalls: list[Recall] = Field(default=[], max_length=MOST_RECALLS)
@@ -443,6 +492,11 @@ class OffersBlock(Strict):
     offers: Quotes
 
 
+class ShopsBlock(Strict):
+    type: Literal["shops"] = "shops"
+    found: Shops
+
+
 class Answer(Strict):
     turnId: UUID
     traceId: UUID = Field(default_factory=uuid4)
@@ -450,9 +504,9 @@ class Answer(Strict):
     urgency: Literal["urgent", "unknown"] = "unknown"
     # Set when an AI model wrote the text.
     model: str | None = None
-    blocks: list[Text | Source | RecallBlock | NoteBlock | SceneBlock | OffersBlock] = (
-        Field(min_length=1)
-    )
+    blocks: list[
+        Text | Source | RecallBlock | NoteBlock | SceneBlock | OffersBlock | ShopsBlock
+    ] = Field(min_length=1)
     taskId: UUID | None = None
     # How the answer was made, for the activity panel.
     steps: list[Step] = []

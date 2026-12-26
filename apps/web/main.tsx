@@ -4,6 +4,7 @@ import { answer, draft as part, type Answer } from "../../packages/contracts";
 import { urgent, emergency } from "../../packages/policy";
 import { Icon, SceneCard } from "../../visualization/viewer";
 import { PriceCard } from "./prices";
+import { ShopCard } from "./shops";
 import "./style.css";
 
 const examples = [
@@ -419,6 +420,8 @@ function Chat() {
                             <SceneCard key={j} scene={b.scene} />
                           ) : b.type === "offers" ? (
                             <PriceCard key={j} offers={b.offers} />
+                          ) : b.type === "shops" ? (
+                            <ShopCard key={j} found={b.found} />
                           ) : b.type === "note" ? (
                             <div key={j} className="source note">
                               <b>{b.note.title}</b>

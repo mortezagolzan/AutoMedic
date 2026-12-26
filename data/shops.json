@@ -1,0 +1,1250 @@
+{
+  "source": "OpenStreetMap",
+  "licence": "ODbL 1.0",
+  "attribution": "© OpenStreetMap contributors",
+  "url": "https://www.openstreetmap.org/copyright",
+  "dataDate": "2026-12-26",
+  "cities": [
+    {
+      "name": "St. John's",
+      "province": "NL",
+      "also": ["st johns", "saint johns"],
+      "shops": [
+        {
+          "id": "way/993308618",
+          "name": "Harry Summers Ltd.",
+          "address": "1 Job Street",
+          "phone": "709-726-7107",
+          "website": "https://www.harrysummers.ca/",
+          "km": 0.8
+        },
+        {
+          "id": "way/1218146543",
+          "name": "Morris Service Station Ltd.",
+          "address": "189 Freshwater Road",
+          "phone": "709-579-0595",
+          "website": "https://www.facebook.com/p/Morris-Service-Station-100057310905561/",
+          "km": 1.2
+        },
+        {
+          "id": "way/652135171",
+          "name": "Killick Tire & AutoCare",
+          "address": "305 Freshwater Road",
+          "phone": "709-753-7143",
+          "km": 2.1
+        },
+        {
+          "id": "way/209823501",
+          "name": "Freshwater Auto Centre",
+          "address": "326 Freshwater Road",
+          "phone": "709-722-7544",
+          "km": 2.4
+        },
+        {
+          "id": "way/349858214",
+          "name": "City Tire & Auto Centre",
+          "address": "41 Kenmount Road",
+          "phone": "709-739-6660",
+          "km": 2.9
+        },
+        {
+          "id": "node/5060771705",
+          "name": "Paul Murphy Services Inc.",
+          "address": "14 Hallett Crescent",
+          "phone": "709-576-6700",
+          "km": 4.1
+        },
+        {
+          "id": "way/474283716",
+          "name": "Tirecraft",
+          "address": "452 Torbay Road",
+          "phone": "709-738-5900",
+          "website": "https://tirecraft.com/tirecraft-st-johns/",
+          "km": 5.1
+        },
+        {
+          "id": "node/3065094245",
+          "name": "JJ's Service Center",
+          "phone": "709-368-8051",
+          "km": 7.4
+        },
+        {
+          "id": "node/13075319101",
+          "name": "Ernest Automotive",
+          "address": "758 Thorburn Road",
+          "phone": "709-722-0128",
+          "km": 8.5
+        }
+      ]
+    },
+    {
+      "name": "Halifax",
+      "province": "NS",
+      "also": ["dartmouth"],
+      "shops": [
+        {
+          "id": "node/1921022455",
+          "name": "Coast Tire",
+          "address": "6050 Young Street",
+          "phone": "902-455-0504",
+          "website": "https://www.coasttire.com/",
+          "km": 2.5
+        },
+        {
+          "id": "node/11577868276",
+          "name": "Cottman Transmission",
+          "phone": "902-453-4624",
+          "km": 2.8
+        },
+        {
+          "id": "node/1920441649",
+          "name": "Harrington's VW Parts & Service",
+          "address": "6041 Stairs Street",
+          "website": "https://www.harringtonshalifax.com",
+          "km": 2.8
+        },
+        {
+          "id": "node/6697199705",
+          "name": "Excel Towing Halifax",
+          "address": "19 Alma Crescent",
+          "phone": "902-809-4357",
+          "website": "https://exceltowing.ca/",
+          "km": 4.7
+        },
+        {
+          "id": "node/10060046965",
+          "name": "Revolution Automotive",
+          "address": "291 Horseshoe Lake Drive",
+          "phone": "902-446-7386",
+          "website": "https://www.revolutionautomotive.ca/",
+          "km": 7.6
+        },
+        {
+          "id": "way/458947273",
+          "name": "MacDonald Automotive",
+          "address": "782 Highway 7",
+          "phone": "902-434-3675",
+          "km": 8.6
+        }
+      ]
+    },
+    {
+      "name": "Moncton",
+      "province": "NB",
+      "also": [],
+      "shops": [
+        {
+          "id": "node/6343408059",
+          "name": "Wood River Valley Automotive Services",
+          "address": "263 St. George Street",
+          "phone": "506-383-1544",
+          "km": 0.6
+        },
+        {
+          "id": "way/503574083",
+          "name": "Brunswick Auto Service",
+          "address": "37 Lewisville Road",
+          "phone": "506-858-7100",
+          "website": "https://brunswickauto.ca/",
+          "km": 1.4
+        },
+        {
+          "id": "way/1186542553",
+          "name": "Mr. Lube + Tires",
+          "address": "65 Rue Principale",
+          "phone": "506-858-0711",
+          "km": 1.8
+        },
+        {
+          "id": "node/13726778370",
+          "name": "Precision Auto Clinic",
+          "address": "10 Halifax Street",
+          "phone": "506-859-1887",
+          "website": "https://precisionautonb.ca/",
+          "km": 2.1
+        },
+        {
+          "id": "node/11034427402",
+          "name": "Auto Surgeon",
+          "address": "180 Collishaw Street",
+          "phone": "506-859-1213",
+          "km": 2.2
+        },
+        {
+          "id": "way/284161337",
+          "name": "Wonder Auto & Tire",
+          "phone": "506-386-3333",
+          "website": "https://www.wonderauto.com/",
+          "km": 2.9
+        }
+      ]
+    },
+    {
+      "name": "Québec City",
+      "province": "QC",
+      "also": ["quebec city", "quebec"],
+      "shops": [
+        {
+          "id": "node/2794876018",
+          "name": "Garage St-Jean Baptiste",
+          "address": "768 Rue d'Aiguillon",
+          "phone": "418-523-0801",
+          "website": "http://www.garagesjb.com",
+          "km": 0.8
+        },
+        {
+          "id": "node/14311112538",
+          "name": "Garage Robert Beaulieu",
+          "address": "80 6e Avenue",
+          "phone": "418-523-1847",
+          "km": 1.3
+        },
+        {
+          "id": "node/8890576119",
+          "name": "Garage Toretto (pneus et mécanique)",
+          "phone": "418-523-0777",
+          "km": 2.6
+        },
+        {
+          "id": "node/1198761130",
+          "name": "Fix Auto Limoilou",
+          "address": "150 Rue de l'Espinay",
+          "phone": "418-523-7880",
+          "website": "https://fixauto.com/ca/fr/shop/fix-auto-limoilou/",
+          "km": 2.8
+        },
+        {
+          "id": "way/1567461056",
+          "name": "Centre Technique Marc et Michel",
+          "address": "130 Rue Marie-de-l'Incarnation",
+          "phone": "418-687-0327",
+          "website": "https://www.garagemarcetmichel.com/",
+          "km": 3.0
+        },
+        {
+          "id": "node/13137367202",
+          "name": "Garage Pepin",
+          "address": "48 Rue Marie-de-l'Incarnation",
+          "phone": "418-683-4614",
+          "km": 3.2
+        },
+        {
+          "id": "node/1263356210",
+          "name": "Canadian Tire",
+          "address": "705 Rue Clemenceau",
+          "website": "https://www.canadiantire.ca/en/store-details/qc/beauport-qc-184.html",
+          "km": 6.6
+        },
+        {
+          "id": "node/14476052202",
+          "name": "Pneus Ratté Charlesbourg",
+          "address": "7540 Boulevard Henri-Bourassa",
+          "website": "https://point-s.ca/en/retailers/quebec-charlesbourg/pneusratte-charlesbourg",
+          "km": 6.6
+        },
+        {
+          "id": "node/5716709843",
+          "name": "Desharnais pneus et mécanique",
+          "phone": "418-628-0203",
+          "website": "https://desharnais.ca/",
+          "km": 6.7
+        },
+        {
+          "id": "node/7430420737",
+          "name": "Atelier Import-Tech",
+          "address": "2098 Chemin du Fleuve",
+          "phone": "418-839-6882",
+          "website": "https://www.atelierimporttech.com/",
+          "km": 6.8
+        },
+        {
+          "id": "node/11284630454",
+          "name": "Desharnais Pneus & Mécanique",
+          "phone": "418-628-0203",
+          "website": "https://desharnais.ca/",
+          "km": 7.7
+        }
+      ]
+    },
+    {
+      "name": "Montréal",
+      "province": "QC",
+      "also": ["montreal"],
+      "shops": [
+        {
+          "id": "node/1643704051",
+          "name": "Garage Optimax Plus",
+          "address": "1350 Rue Charlevoix",
+          "website": "https://optimaxplus.com/",
+          "km": 2.5
+        },
+        {
+          "id": "node/11973350702",
+          "name": "Centre de l'auto Ontario",
+          "address": "2259 Rue Ontario Est",
+          "phone": "514-522-4803",
+          "km": 3.3
+        },
+        {
+          "id": "node/5756962181",
+          "name": "Midas",
+          "address": "4495 Rue D'Iberville",
+          "phone": "514-528-4449",
+          "km": 4.1
+        },
+        {
+          "id": "way/683256681",
+          "name": "NAPA AUTOPRO",
+          "address": "197 Rue Riverside",
+          "phone": "450-672-2727",
+          "website": "https://www.napaautopro.com/fr/garage-auto/quebec/saint-lambert-station-service-alain-blondeau-inc/",
+          "km": 4.3
+        },
+        {
+          "id": "node/2328318856",
+          "name": "ICI Pneu Touchette - Verdun",
+          "address": "4101 Boulevard Champlain",
+          "phone": "514-766-4291",
+          "website": "https://www.icipneutouchette.ca/",
+          "km": 4.4
+        },
+        {
+          "id": "way/1078367467",
+          "name": "M Mécanique 360",
+          "address": "1295 Rue de Bellechasse",
+          "website": "https://mmecanique360.com/",
+          "km": 4.7
+        },
+        {
+          "id": "way/1180240132",
+          "name": "Garage Mario Barthold",
+          "address": "1305 Rue de Bellechasse",
+          "website": "https://garagemario.mechanicnet.com/",
+          "km": 4.7
+        },
+        {
+          "id": "node/4786650377",
+          "name": "F.Mateo Auto",
+          "address": "5585 Boulevard De Maisonneuve Ouest",
+          "phone": "514-487-2357",
+          "km": 4.8
+        },
+        {
+          "id": "node/1307400807",
+          "name": "Garage Gene Venne",
+          "address": "965 Boulevard Taschereau",
+          "phone": "450-677-5255",
+          "km": 4.9
+        },
+        {
+          "id": "node/13087348301",
+          "name": "Shan auto (good price)",
+          "address": "Avenue Champagneur",
+          "phone": "514-451-9492",
+          "km": 5.0
+        },
+        {
+          "id": "node/4288967393",
+          "name": "Alix Toyota",
+          "address": "2370 Boulevard Rosemont",
+          "phone": "514-278-2549",
+          "website": "http://alixtoyota.com",
+          "km": 5.0
+        },
+        {
+          "id": "node/14090555301",
+          "name": "Réparation d’Automobiles C B",
+          "address": "5750 Place Turcot",
+          "phone": "514-481-9208",
+          "km": 5.1
+        }
+      ]
+    },
+    {
+      "name": "Ottawa",
+      "province": "ON",
+      "also": [],
+      "shops": [
+        {
+          "id": "way/305196629",
+          "name": "Savasta",
+          "address": "417 Gladstone Avenue",
+          "phone": "613-237-9274",
+          "website": "https://savastaauto.com",
+          "km": 1.1
+        },
+        {
+          "id": "way/449889750",
+          "name": "Carstar Express",
+          "address": "305 Cumberland Street",
+          "phone": "613-789-1771",
+          "website": "https://southbank.ca/carstar-downtown-ottawa/",
+          "km": 1.2
+        },
+        {
+          "id": "way/361986652",
+          "name": "Booth St. Auto",
+          "address": "297 Booth Street",
+          "phone": "613-233-4767",
+          "km": 1.7
+        },
+        {
+          "id": "way/479507200",
+          "name": "Tech Tire",
+          "address": "447 Catherine Street",
+          "phone": "437-994-0473",
+          "website": "https://www.techtire.ca",
+          "km": 1.7
+        },
+        {
+          "id": "way/616176690",
+          "name": "Hodge's Service Centre",
+          "address": "609 Bronson Avenue",
+          "phone": "613-566-3334",
+          "km": 1.9
+        },
+        {
+          "id": "way/385159857",
+          "name": "Garage de la Terrasse",
+          "address": "92 Rue Saint-Rédempteur",
+          "phone": "819-777-5520",
+          "website": "https://411garage.com",
+          "km": 2.0
+        },
+        {
+          "id": "way/142780211",
+          "name": "Takaki Automotive Corporation",
+          "address": "47 Hintonburg Place",
+          "website": "http://Takakiauto.com",
+          "km": 2.3
+        },
+        {
+          "id": "way/262859823",
+          "name": "Young Street Garage",
+          "address": "22 Young Street East",
+          "website": "https://youngstreetgarage.ca/",
+          "km": 2.4
+        },
+        {
+          "id": "way/460449469",
+          "name": "Den's Garage General Auto Repairs",
+          "address": "495 Preston Street",
+          "phone": "613-236-2886",
+          "km": 2.7
+        },
+        {
+          "id": "node/10095855201",
+          "name": "B&N transmission",
+          "address": "1086 Gladstone Avenue",
+          "phone": "613-729-6000",
+          "km": 3.0
+        }
+      ]
+    },
+    {
+      "name": "Toronto",
+      "province": "ON",
+      "also": ["gta"],
+      "shops": [
+        {
+          "id": "node/6483208707",
+          "name": "Sun Hing Auto",
+          "address": "77 Grange Avenue",
+          "phone": "416-504-9792",
+          "km": 1.2
+        },
+        {
+          "id": "node/13971204066",
+          "name": "Kensington Automotive",
+          "address": "626 Dundas Street West",
+          "phone": "416-907-1600",
+          "website": "https://www.kensingtonautomotive.ca",
+          "km": 1.5
+        },
+        {
+          "id": "node/4253527908",
+          "name": "McDermott Motors",
+          "address": "300 Shuter Street",
+          "phone": "416-361-1707",
+          "website": "https://mcdermottmotors.com/",
+          "km": 1.5
+        },
+        {
+          "id": "node/2796392070",
+          "name": "Portugal Auto Garage",
+          "address": "450 Dundas Street West",
+          "phone": "416-603-1554",
+          "km": 1.6
+        },
+        {
+          "id": "node/13970714472",
+          "name": "Starling Automotive Inc.",
+          "phone": "416-603-2772",
+          "km": 1.7
+        },
+        {
+          "id": "way/205416882",
+          "name": "Central Import Automotive",
+          "address": "472 King Street East",
+          "website": "https://centralimport.ca/",
+          "km": 2.0
+        },
+        {
+          "id": "node/772011603",
+          "name": "Canadian Tire Auto Service",
+          "address": "839 Yonge Street",
+          "phone": "416-925-5927",
+          "website": "https://www.canadiantire.ca/en/store-details/on/toronto-yonge-church-on-150.html",
+          "km": 2.3
+        },
+        {
+          "id": "node/1379168646",
+          "name": "Spadina Auto Service",
+          "address": "111 Strachan Avenue",
+          "phone": "416-925-4251",
+          "km": 2.6
+        },
+        {
+          "id": "node/1379170630",
+          "name": "A&A Auto Garage",
+          "phone": "416-703-7038",
+          "km": 2.6
+        },
+        {
+          "id": "node/6304072718",
+          "name": "A1 Auto Service",
+          "address": "1083 Dundas Street West",
+          "phone": "416-516-2877",
+          "km": 2.9
+        },
+        {
+          "id": "node/6201102895",
+          "name": "Mario's Garage",
+          "address": "2B Fennings Street",
+          "phone": "416-531-0876",
+          "km": 3.2
+        },
+        {
+          "id": "way/113438146",
+          "name": "Dupont Auto Repair",
+          "address": "374 Dupont Street",
+          "phone": "416-839-0848",
+          "website": "https://www.dupontautorepair.ca/",
+          "km": 3.2
+        }
+      ]
+    },
+    {
+      "name": "Mississauga",
+      "province": "ON",
+      "also": [],
+      "shops": [
+        {
+          "id": "node/3753131391",
+          "name": "Colalillo Automotive Tire & Lube",
+          "website": "https://colalilloautomotive.ca/",
+          "km": 1.1
+        },
+        {
+          "id": "node/4022298730",
+          "name": "A-Line Auto & Tire",
+          "phone": "905-273-3734",
+          "website": "http://www.alineautopro.com/",
+          "km": 2.5
+        },
+        {
+          "id": "node/1543778624",
+          "name": "Hensall Auto",
+          "address": "469 Hensall Circle",
+          "phone": "905-281-9054",
+          "website": "https://hensallauto.com/?utm_source=openstreetmap&utm_medium=directory",
+          "km": 3.3
+        },
+        {
+          "id": "node/2827960078",
+          "name": "MS Car Care Center",
+          "website": "http://www.msccc.ca/",
+          "km": 3.6
+        },
+        {
+          "id": "node/9777930422",
+          "name": "Blue Ribbon Auto Service",
+          "address": "960 Burnhamthorpe Road West",
+          "phone": "905-281-8089",
+          "km": 3.7
+        },
+        {
+          "id": "node/3948057832",
+          "name": "Applewood Service Centre",
+          "phone": "905-275-1919",
+          "km": 3.9
+        },
+        {
+          "id": "way/223938275",
+          "name": "AutoBest",
+          "address": "329 North Service Road",
+          "phone": "905-281-0202",
+          "km": 4.4
+        },
+        {
+          "id": "node/12877896456",
+          "name": "VisionPro Windshield Services Mississauga",
+          "address": "1121 Fewster Drive",
+          "phone": "289-904-3111",
+          "website": "https://windshieldservicesmississauga.com/",
+          "km": 4.6
+        },
+        {
+          "id": "node/4046043783",
+          "name": "C & C Automotive",
+          "phone": "905-890-1133",
+          "km": 4.6
+        },
+        {
+          "id": "node/8999758183",
+          "name": "Zoro Muffler",
+          "phone": "905-897-6833",
+          "km": 4.6
+        },
+        {
+          "id": "node/4007687589",
+          "name": "Fewster Automotive",
+          "phone": "905-614-0288",
+          "website": "https://fewsterautomotive.com/",
+          "km": 4.7
+        }
+      ]
+    },
+    {
+      "name": "Hamilton",
+      "province": "ON",
+      "also": [],
+      "shops": [
+        {
+          "id": "node/12200470475",
+          "name": "Intact Hamilton Service Centre",
+          "address": "198 John Street South",
+          "phone": "866-464-2424",
+          "website": "https://www.intact.ca/en/personal-insurance/claims/service-centre",
+          "km": 0.5
+        },
+        {
+          "id": "node/8105536682",
+          "name": "Royal Touch Auto Service",
+          "address": "22 Cannon Street West",
+          "phone": "905-526-0025",
+          "km": 0.7
+        },
+        {
+          "id": "node/10938234863",
+          "name": "Carstar",
+          "address": "77 Ferguson Avenue South",
+          "phone": "905-525-9515",
+          "website": "https://www.carstar.ca/en/locations/on/hamilton/carstar-hamilton-midtown-16197/",
+          "km": 0.8
+        },
+        {
+          "id": "node/8105536694",
+          "name": "Golden Touch Auto Service",
+          "address": "83 Cannon Street East",
+          "phone": "905-818-8022",
+          "km": 0.8
+        },
+        {
+          "id": "way/838614508",
+          "name": "Ken Auto Repair",
+          "address": "139 Cannon Street East",
+          "phone": "905-527-0110",
+          "km": 0.9
+        },
+        {
+          "id": "way/136379969",
+          "name": "Cosimo's Garage Ltd.",
+          "address": "227 John Street North",
+          "phone": "905-522-4188",
+          "km": 1.0
+        },
+        {
+          "id": "node/4333164232",
+          "name": "The MechaniX Auto Shop",
+          "address": "221 Barton Street East",
+          "phone": "905-529-8307",
+          "km": 1.4
+        },
+        {
+          "id": "way/838614726",
+          "name": "The Doctor's Auto Repair",
+          "address": "351 Cannon Street East",
+          "phone": "905-528-8180",
+          "km": 1.6
+        },
+        {
+          "id": "way/266168996",
+          "name": "Tower Service Station",
+          "address": "616 Upper Wellington Street",
+          "phone": "905-574-6166",
+          "website": "https://towerservicestation.com/",
+          "km": 2.1
+        },
+        {
+          "id": "way/839413473",
+          "name": "P.J. Auro Repair",
+          "phone": "905-522-3742",
+          "km": 2.7
+        },
+        {
+          "id": "node/8140447464",
+          "name": "Wheel Wizards",
+          "phone": "905-544-9651",
+          "km": 2.9
+        }
+      ]
+    },
+    {
+      "name": "London",
+      "province": "ON",
+      "also": [],
+      "shops": [
+        {
+          "id": "way/135566352",
+          "name": "Car Tech",
+          "address": "206 Wellington Street",
+          "phone": "519-433-3373",
+          "km": 0.7
+        },
+        {
+          "id": "way/119061288",
+          "name": "Hanford's Tire & Service",
+          "address": "337 Ridout Street North",
+          "phone": "519-434-3236",
+          "website": "https://www.hanfordtires.com/",
+          "km": 0.8
+        },
+        {
+          "id": "node/14285512080",
+          "name": "Woodfield Automotive",
+          "address": "490 Adelaide Street North",
+          "website": "https://www.woodfieldautomotive.com/",
+          "km": 1.3
+        },
+        {
+          "id": "node/14042147701",
+          "name": "Ron's Quality Auto Centre",
+          "address": "55 Wharncliffe Road North",
+          "phone": "519-434-6188",
+          "website": "http://ronsqualityauto.com",
+          "km": 1.4
+        },
+        {
+          "id": "way/123517827",
+          "name": "Autobahn Motors",
+          "address": "268 Wharncliffe Road North",
+          "phone": "519-433-6001",
+          "website": "https://autobahnmotors.ca/",
+          "km": 1.9
+        },
+        {
+          "id": "node/14178774481",
+          "name": "Hartman's Automotive Repair",
+          "address": "1120 Dundas Street",
+          "phone": "519-451-3740",
+          "km": 2.9
+        },
+        {
+          "id": "way/127985190",
+          "name": "The Mufflerman - London South",
+          "address": "429 Wharncliffe Road South",
+          "phone": "519-433-6661",
+          "website": "https://www.themufflerman.com/",
+          "km": 3.0
+        },
+        {
+          "id": "node/14178774498",
+          "name": "Dundas Automotive Repair",
+          "address": "1220 Dundas Street",
+          "phone": "519-455-9470",
+          "website": "https://dundasautomotive.ca/",
+          "km": 3.2
+        },
+        {
+          "id": "way/138809701",
+          "name": "The Mufflerman - London East",
+          "address": "1407 Dundas Street",
+          "phone": "519-659-1155",
+          "website": "https://www.themufflerman.com/",
+          "km": 3.9
+        },
+        {
+          "id": "way/128128620",
+          "name": "The Mufflerman - London North",
+          "address": "40 North Centre Road",
+          "phone": "519-645-1000",
+          "website": "https://www.themufflerman.com/",
+          "km": 5.2
+        }
+      ]
+    },
+    {
+      "name": "Winnipeg",
+      "province": "MB",
+      "also": [],
+      "shops": [
+        {
+          "id": "way/1486947918",
+          "name": "RSJ Automobile",
+          "address": "225 Princess Street",
+          "phone": "204-416-5555",
+          "km": 0.7
+        },
+        {
+          "id": "way/243106592",
+          "name": "Automotive Connection",
+          "address": "51 Lily Street",
+          "phone": "204-942-1030",
+          "km": 0.8
+        },
+        {
+          "id": "way/33613529",
+          "name": "J.B. Transmission",
+          "address": "256 Saint Mary's Road",
+          "phone": "204-237-4917",
+          "km": 2.8
+        },
+        {
+          "id": "way/275308261",
+          "name": "Dave Stewart Auto Centre",
+          "address": "565 Pembina Highway",
+          "phone": "204-452-0079",
+          "website": "https://integratire.com/centre/winnipeg-565/",
+          "km": 3.4
+        },
+        {
+          "id": "way/1336522849",
+          "name": "Norwood Automotive",
+          "address": "15 Saint Anne's Road",
+          "phone": "204-416-2886",
+          "km": 4.1
+        },
+        {
+          "id": "node/12312843883",
+          "name": "CitiCarb",
+          "address": "592 Dobbie Avenue",
+          "phone": "204-668-7805",
+          "km": 4.2
+        },
+        {
+          "id": "way/848564139",
+          "name": "Tony's Academy Auto Service",
+          "address": "432 Academy Road",
+          "phone": "204-489-7089",
+          "website": "https://www.tonysacademy.com",
+          "km": 4.2
+        },
+        {
+          "id": "way/82347881",
+          "name": "Doctor Dent Paintless Dent Removal",
+          "address": "1400 St. James Street",
+          "phone": "204-786-3368",
+          "km": 4.6
+        },
+        {
+          "id": "node/2749823147",
+          "name": "Academy Road Service",
+          "address": "591 Academy Road",
+          "phone": "204-488-4454",
+          "website": "http://www.academyroadservice.com/",
+          "km": 4.9
+        }
+      ]
+    },
+    {
+      "name": "Regina",
+      "province": "SK",
+      "also": [],
+      "shops": [
+        {
+          "id": "way/286007381",
+          "name": "Regina Battery Depot",
+          "address": "980 Dewdney Avenue",
+          "website": "https://reginabatterydepot.com/",
+          "km": 2.1
+        }
+      ]
+    },
+    {
+      "name": "Saskatoon",
+      "province": "SK",
+      "also": [],
+      "shops": [
+        {
+          "id": "way/269603945",
+          "name": "Lubritorium",
+          "address": "705 22nd Street West",
+          "website": "https://lubritorium.ca",
+          "km": 0.8
+        },
+        {
+          "id": "node/5096645821",
+          "name": "Canadian Super Auto",
+          "phone": "306-880-8922",
+          "website": "https://canadiansuperauto.ca/",
+          "km": 2.7
+        },
+        {
+          "id": "node/2712944615",
+          "name": "Lai's Auto Service",
+          "address": "1901 Lorne Avenue",
+          "phone": "306-652-4787",
+          "km": 2.9
+        },
+        {
+          "id": "node/11235089583",
+          "name": "CJ Karz Auto Service Ltd.",
+          "address": "2807 33rd Street West",
+          "phone": "306-384-2128",
+          "km": 3.2
+        },
+        {
+          "id": "way/56005507",
+          "name": "Avalon Auto Service",
+          "address": "2601 Broadway Avenue",
+          "phone": "306-343-9551",
+          "website": "https://www.avalonauto.ca/",
+          "km": 4.1
+        },
+        {
+          "id": "node/6241206769",
+          "name": "Express Plus Auto Care LTD",
+          "address": "133-2834 Millar Avenue",
+          "phone": "306-954-5668",
+          "website": "https://www.expressplusautocare.com/",
+          "km": 4.9
+        },
+        {
+          "id": "way/1318225746",
+          "name": "Glenwood Auto Service",
+          "address": "101 Jessop Avenue",
+          "phone": "306-374-3551",
+          "km": 4.9
+        },
+        {
+          "id": "node/4275639211",
+          "name": "Korre Mechanical",
+          "address": "237 Melville Street",
+          "phone": "306-249-6477",
+          "website": "https://korremechanical.com/",
+          "km": 5.0
+        },
+        {
+          "id": "node/4372204907",
+          "name": "Advenced Auto Care and Tire Ltd",
+          "address": "145 105th Street East",
+          "phone": "306-249-9545",
+          "website": "http://advencedautocareandtire.ca",
+          "km": 5.3
+        }
+      ]
+    },
+    {
+      "name": "Calgary",
+      "province": "AB",
+      "also": [],
+      "shops": [
+        {
+          "id": "node/12277207173",
+          "name": "Dentologist",
+          "address": "426 Memorial Drive NE",
+          "phone": "403-290-2323",
+          "website": "https://dentologist.ca/",
+          "km": 1.5
+        },
+        {
+          "id": "way/770536543",
+          "name": "Southwest Auto Service",
+          "address": "2703 14 Street SW",
+          "phone": "403-228-4711",
+          "website": "https://www.swautoservice.ca/",
+          "km": 2.3
+        },
+        {
+          "id": "node/7593524185",
+          "name": "Gigantelli Auto Services",
+          "phone": "403-277-9000",
+          "km": 2.6
+        },
+        {
+          "id": "node/5254309196",
+          "name": "Kraken Auto",
+          "address": "2201 Kensington Road NW",
+          "phone": "587-316-8106",
+          "website": "https://www.krakenauto.ca/",
+          "km": 2.8
+        },
+        {
+          "id": "node/9552801979",
+          "name": "Elite Wheel Repair",
+          "address": "414 36 Avenue SE",
+          "phone": "403-926-2995",
+          "website": "https://elitewheelrepair.ca/",
+          "km": 2.8
+        },
+        {
+          "id": "way/1036956269",
+          "name": "ARA Auto Accessories Inc.",
+          "address": "408 36 Avenue SE",
+          "phone": "403-287-3130",
+          "website": "https://araautoaccessories.com/wordpress/",
+          "km": 2.8
+        },
+        {
+          "id": "way/697511922",
+          "name": "Heninger Toyota Service Centre",
+          "address": "407 36 Avenue SE",
+          "phone": "403-214-2500",
+          "km": 2.8
+        },
+        {
+          "id": "node/12360102248",
+          "name": "Mid-Town Service",
+          "address": "3851 1 Street SE",
+          "phone": "403-255-3008",
+          "website": "https://www.midtownservice.com/",
+          "km": 2.9
+        },
+        {
+          "id": "way/283460900",
+          "name": "Great Canadian Oil Change",
+          "address": "1412 16 Avenue NW",
+          "website": "https://www.gcoc.ca/locations/alberta/calgary/1412-16th-ave-nw/",
+          "km": 2.9
+        },
+        {
+          "id": "node/13635745005",
+          "name": "InspectaCar",
+          "address": "542 38A Avenue SE",
+          "phone": "403-266-5588",
+          "km": 3.0
+        },
+        {
+          "id": "way/127619014",
+          "name": "Macleod Auto & Truck Repair",
+          "address": "4002 Macleod Trail SE",
+          "phone": "403-287-2929",
+          "website": "https://macleodauto.com/",
+          "km": 3.0
+        }
+      ]
+    },
+    {
+      "name": "Edmonton",
+      "province": "AB",
+      "also": [],
+      "shops": [
+        {
+          "id": "node/12843847641",
+          "name": "7Eighty Automotive - Downtown",
+          "address": "10515 103 Avenue NW",
+          "phone": "780-425-0002",
+          "website": "https://7eightyauto.com/",
+          "km": 0.6
+        },
+        {
+          "id": "node/12916772791",
+          "name": "Aby Auto Repair",
+          "address": "10981 101 Street NW",
+          "phone": "780-757-0061",
+          "km": 1.3
+        },
+        {
+          "id": "way/226719052",
+          "name": "YEG Autoworks & Inspection Services Inc.",
+          "address": "11519 105 Avenue NW",
+          "phone": "780-414-6665",
+          "km": 1.8
+        },
+        {
+          "id": "way/325060284",
+          "name": "NAPA Autopro",
+          "address": "7835 101 Avenue NW",
+          "phone": "780-466-0003",
+          "website": "https://www.napaautopro.com/en/auto-repair/alberta/edmonton-superior-automotive-repair/",
+          "km": 3.0
+        },
+        {
+          "id": "node/9532203793",
+          "name": "Can-West Transmission Parts",
+          "address": "9174 Yellowhead Trail NW",
+          "phone": "780-471-1534",
+          "website": "https://canwesttransmissions.ca/",
+          "km": 4.2
+        },
+        {
+          "id": "node/13946029431",
+          "name": "Lizzard Racing",
+          "phone": "780-885-4203",
+          "km": 5.3
+        },
+        {
+          "id": "node/13417451751",
+          "name": "Towing Services Edmonton",
+          "address": "8832 62 Avenue Northwest",
+          "phone": "780-904-5670",
+          "website": "https://towingservicesedmonton.ca/",
+          "km": 5.6
+        },
+        {
+          "id": "node/13325069692",
+          "name": "Cooper Brotherw",
+          "address": "5725 99 Street NW",
+          "phone": "780-435-9288",
+          "km": 5.9
+        },
+        {
+          "id": "way/322350760",
+          "name": "Meineke Car Care Centre",
+          "address": "6512 75 Street NW",
+          "phone": "780-469-1505",
+          "km": 5.9
+        },
+        {
+          "id": "node/14106456201",
+          "name": "Ultimate Sound Connection",
+          "address": "5920 87A Street NW",
+          "phone": "780-944-1468",
+          "website": "http://ultimatesound.ca",
+          "km": 6.0
+        }
+      ]
+    },
+    {
+      "name": "Vancouver",
+      "province": "BC",
+      "also": [],
+      "shops": [
+        {
+          "id": "node/3934596983",
+          "name": "Rivian Service Center",
+          "address": "1038 Homer Street",
+          "website": "https://rivian.com/en-CA/spaces/vancouver",
+          "km": 0.7
+        },
+        {
+          "id": "node/12974303346",
+          "name": "Jaguar Vancouver Service Centre",
+          "address": "1611 West 2nd Avenue",
+          "website": "https://www.jaguarvancouver.ca/en",
+          "km": 2.1
+        },
+        {
+          "id": "node/1383380736",
+          "name": "Land Rover Vancouver Service Centre",
+          "address": "1611 West 2nd Avenue",
+          "website": "https://www.landrovervancouver.ca/en",
+          "km": 2.1
+        },
+        {
+          "id": "way/159391255",
+          "name": "Mr. Lube + Tires #202",
+          "address": "1790 Main Street",
+          "phone": "604-876-0624",
+          "website": "https://www.mrlube.com",
+          "km": 2.1
+        },
+        {
+          "id": "way/136052332",
+          "name": "Audi Service Downtown Vancouver",
+          "address": "1675 West 3rd Avenue",
+          "website": "https://audidowntownvancouver.ca/",
+          "km": 2.2
+        },
+        {
+          "id": "way/159930792",
+          "name": "Rudy & Peter Motors",
+          "address": "225 East 2nd Avenue",
+          "phone": "604-879-0491",
+          "website": "https://rpmotors.ca/",
+          "km": 2.2
+        },
+        {
+          "id": "way/1338948207",
+          "name": "H K Auto Repair",
+          "address": "731 Glen Drive",
+          "phone": "604-251-6163",
+          "website": "https://h-k-auto-repair-inc.edan.io",
+          "km": 2.9
+        }
+      ]
+    },
+    {
+      "name": "Victoria",
+      "province": "BC",
+      "also": [],
+      "shops": [
+        {
+          "id": "way/302986928",
+          "name": "CSN Advance",
+          "address": "741 Pembroke Street",
+          "phone": "250-388-4491",
+          "website": "https://csncollision.com/locations/advance-collision-repair-centre-in-victoria/",
+          "km": 0.5
+        },
+        {
+          "id": "way/324922430",
+          "name": "Dentex Paintless Dent Removal Ltd.",
+          "address": "717 Princess Avenue",
+          "phone": "250-383-5966",
+          "website": "https://www.dentexpdr.com/",
+          "km": 0.5
+        },
+        {
+          "id": "way/324922432",
+          "name": "Brian Roberts Auto Electric",
+          "address": "720 Princess Avenue",
+          "phone": "250-385-2422",
+          "website": "https://brae.ca/",
+          "km": 0.6
+        },
+        {
+          "id": "node/11013615948",
+          "name": "Autospiel German Auto Specialty",
+          "address": "2333 Government Street",
+          "phone": "250-360-0173",
+          "website": "https://autospiel.ca/",
+          "km": 0.7
+        },
+        {
+          "id": "way/1472120154",
+          "name": "R an R Auto Repair",
+          "address": "950 North Park Street",
+          "phone": "250-384-9611",
+          "website": "https://www.ranrautorepair.ca/",
+          "km": 0.7
+        },
+        {
+          "id": "way/1229843940",
+          "name": "BCAA Auto Service Centre",
+          "address": "712 Bay Street",
+          "phone": "250-360-3670",
+          "website": "https://www.bcaa.com/contact-us/auto-service-centres/victoria",
+          "km": 0.8
+        },
+        {
+          "id": "way/262305530",
+          "name": "Jiffy Lube",
+          "address": "708 Bay Street",
+          "phone": "250-389-1326",
+          "website": "https://www.jiffylube.ca/",
+          "km": 0.8
+        },
+        {
+          "id": "node/12805018596",
+          "name": "SHC Autographx and Tires",
+          "address": "474 Bay Street",
+          "phone": "250-360-2209",
+          "website": "https://www.shcautographx.com/",
+          "km": 1.0
+        }
+      ]
+    }
+  ]
+}

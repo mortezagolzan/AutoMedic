@@ -12,8 +12,17 @@ import time
 
 import httpx
 
-from services.common import CATALOGUE, MOST_PARTS, SCENES, TLS, Draft, Written, trace
-from services.policy import EMERGENCY, sold, table
+from services.common import (
+    CATALOGUE,
+    MAP,
+    MOST_PARTS,
+    SCENES,
+    TLS,
+    Draft,
+    Written,
+    trace,
+)
+from services.policy import EMERGENCY, shop_plan, sold, table
 
 URL = "https://api.groq.com/openai/v1/chat/completions"
 # Each model has its own free daily limit. The reply names the one that wrote it.
@@ -70,13 +79,23 @@ and links to real stores. You do not see those prices, so never write an amount 
 for parts or labour, not even a vague one such as "a few hundred". Start by saying that the prices \
 below are examples made up for this demo, then say \
 what to look for when buying that part. For a repair, add that labour is extra and that comparing \
-written quotes helps. You cannot find or book repair shops.
+written quotes helps.
 Example prices exist for: @PARTS. Use these names. For any other part still put its name in \
 PRICES, and say that you only have store links for it.
 Prices need the car's year, make and model. If "vehicle" in DATA lacks one, still fill PRICES, but \
 do not mention a table: say the right part depends on the car and ask for what is missing. When \
 the driver answers, fill PRICES again. A price question needs no 3D view, so SHOW and MISSING are \
 none. If the driver did not ask about buying or cost, PRICES is none and you do not bring it up.
+
+Repair shops
+When the driver wants a mechanic, garage or repair shop, put their city in SHOPS, as in "SHOPS: \
+Halifax". Under your reply the app adds a list of real shops from a public map. You do not see it, \
+so never name, rate or recommend a shop. Say in one sentence that the shops below are not rated and \
+that calling first is wise, then what to tell the shop about this problem. If the chat does not \
+say which city, write "SHOPS: ask", do not mention a list, and ask only which city they are in, \
+never for an address or postal code. The app lists shops in: @TOWNS. For any other place still \
+put it in SHOPS, and say you only have a map search for it. You cannot book. If the driver did not \
+ask for a shop, SHOPS is none and you do not bring it up.
 
 Safety
 - DANGER is your most important decision, and nothing else checks it. Judge what the driver \
@@ -116,6 +135,8 @@ asks about recalls in general, give "recallCount" as the number listed for their
 one or two sentences without numbers. Say "listed for", never "affects your car".
 - If "recallsAsked" is true but DATA has no recall list, do not say whether there are any. Ask for \
 what is in "missing".
+- "modelsOfThisMake" lists the models of the driver's make in our data. If the driver does not know \
+the model, name only models from it, never from memory, and only the few most common.
 - An empty recall list does not prove there are none. Say that.
 - A matching recall does not show what causes a symptom, or that this car is affected.
 - If DATA has "usBulletin", mention it. If "engineKnown" is false, your question must ask for the \
@@ -130,6 +151,7 @@ DANGER: yes or no
 SHOW: part names separated by commas, or none
 MISSING: the part you cannot show | your sentence about it, or none
 PRICES: part names separated by commas, or none
+SHOPS: a city, ask, or none
 the reply itself, on one or more lines
 QUESTION: the question, or none
 RECALLS: recall numbers separated by commas, or none"""
@@ -139,7 +161,10 @@ for name, view in SCENES.items():
 RULES = RULES.replace(
     "@LIBRARY",
     "\n".join(f"- {a.replace('_', ' ')}: {', '.join(p)}" for a, p in LIBRARY.items()),
-).replace("@PARTS", ", ".join(CATALOGUE))
+)
+RULES = RULES.replace("@PARTS", ", ".join(CATALOGUE)).replace(
+    "@TOWNS", ", ".join(city["name"] for city in MAP["cities"])
+)
 # Groq cannot stream its strict JSON output, so the reply is labelled text checked here.
 LAYOUT = re.compile(
     r"\s*DANGER:[ \t]*(yes|no)\b[ \t.]*\n(.*?)"
@@ -151,6 +176,9 @@ ALARM = re.compile(r"\s*DANGER:[ \t]*yes\b", re.IGNORECASE)
 MISSING = re.compile(
     r"^[ \t]*MISSING:[ \t]*([^\n]*)(?:\n|\Z)", re.IGNORECASE | re.MULTILINE
 )
+SHOPS = re.compile(
+    r"^[ \t]*SHOPS:[ \t]*([^\n]*)(?:\n|\Z)", re.IGNORECASE | re.MULTILINE
+)
 PRICES = re.compile(
     r"^[ \t]*PRICES:[ \t]*([^\n]*)(?:\n|\Z)", re.IGNORECASE | re.MULTILINE
 )
@@ -158,6 +186,11 @@ PRICES = re.compile(
 URGING = re.compile(
     r"\b(?:keep|continue) (?:going|driving)\b|\bpump(?:ing)? (?:it|the|your)\b"
     r"|\bdriv(?:e|ing) (?:it |the car |your car )?(?:to|home|slowly|carefully|gently)\b",
+    re.IGNORECASE,
+)
+LISTED = re.compile(
+    r"\b(?:shops?|garages?|mechanics?|list)\b[^.!?]*\bbelow\b"
+    r"|\bbelow\b[^.!?]*\b(?:shops?|garages?|mechanics?|list)\b",
     re.IGNORECASE,
 )
 PROMISE = re.compile(
@@ -170,7 +203,9 @@ BELOW = re.compile(r"\b(?:view|model|picture)s? below\b|\bbelow in 3D\b", re.IGN
 UNFINISHED = re.compile(
     r"\s*DANGER:[ \t]*(yes|no)\b[ \t.]*\n(.*)", re.IGNORECASE | re.DOTALL
 )
-LABEL = re.compile(r"\n\s*(?:QUESTION|RECALLS|SHOW|MISSING|PRICES):", re.IGNORECASE)
+LABEL = re.compile(
+    r"\n\s*(?:QUESTION|RECALLS|SHOW|MISSING|PRICES|SHOPS):", re.IGNORECASE
+)
 EMPTY = ("", "none", "null", "n/a")
 SHORTEST = 60
 PRIVATE = [
@@ -303,23 +338,43 @@ def tidy(reply, said):
     return without_side(LIST.sub("\n- ", reply), said)
 
 
-def honest(reply, prices, plan):
-    """Do not point to prices that the app will not show."""
-    if plan == "show" and any(map(sold, prices)):
-        return reply
-    instead = {
-        "wait": "Get safe first. I can compare prices for you after that.",
-        "ask": "The right part depends on your car.",
-        "show": "I have no example prices for this part, but the store links below can help.",
-    }.get(plan, "")
+def replaced(reply, pattern, instead):
+    """The reply with the first matching sentence replaced and the others left out."""
     lines = []
     for line in reply.split("\n"):
         parts = re.split(r"(?<=[.!?])\s+", line)
         for i, part in enumerate(parts):
-            if PROMISE.search(part):
+            if pattern.search(part):
                 parts[i], instead = instead, ""
         lines.append(" ".join(filter(None, parts)))
     return "\n".join(lines)
+
+
+def honest(reply, content, danger, data, history):
+    """Do not point to prices or shops that the app will not show."""
+    prices, city = priced(content), place(content)
+    car = data.get("vehicle", {})
+    known = all(car.get(k) for k in ("year", "make", "model"))
+    plan = table(prices, danger, known, history)
+    where = shop_plan(city, danger, history)
+    if plan != "show" or not any(map(sold, prices)):
+        # "The shops below" is about the other list.
+        pattern = re.compile(
+            rf"(?!.*(?:{LISTED.pattern}))^.*(?:{PROMISE.pattern})", re.I
+        )
+        instead = {
+            "wait": "Get safe first. I can compare prices for you after that.",
+            "ask": "The right part depends on your car.",
+            "show": "I have no example prices for this part, but the store links below can help.",
+        }
+        reply = replaced(reply, pattern, instead.get(plan, ""))
+    if where != "show":
+        instead = {
+            "wait": "Get safe first. A tow truck can take the car to a shop.",
+            "ask": "I can list repair shops once I know your city.",
+        }
+        reply = replaced(reply, LISTED, instead.get(where, ""))
+    return reply
 
 
 def allowed(sentence, data):
@@ -384,7 +439,7 @@ def repeats(content, history):
 
 def bodied(content):
     """The reply without the lines that are only for the app."""
-    for line in (SHOW, MISSING, PRICES):
+    for line in (SHOW, MISSING, PRICES, SHOPS):
         content = line.sub("", content)
     return content
 
@@ -396,6 +451,14 @@ def priced(content):
     return [
         n for n in names if n not in EMPTY and re.fullmatch(r"[a-z][a-z0-9 -]{1,39}", n)
     ][:MOST_PARTS]
+
+
+def place(content):
+    """The city to list shops for, "ask", or None."""
+    name = " ".join(" ".join(SHOPS.findall(content)).split()).strip(" .")
+    if name.lower() in EMPTY or not re.fullmatch(r"[^\W\d_][\w .,'’-]{1,59}", name):
+        return None
+    return "ask" if name.lower() == "ask" else name
 
 
 def absent(content):
@@ -447,13 +510,8 @@ def parse(content):
         show=views(content),
         missing=missing,
         prices=priced(content),
+        shops=place(content),
     )
-
-
-def price_plan(content, danger, data, history):
-    car = data.get("vehicle", {})
-    known = all(car.get(k) for k in ("year", "make", "model"))
-    return table(priced(content), danger, known, history)
 
 
 def so_far(content, data, said, history=()):
@@ -469,8 +527,7 @@ def so_far(content, data, said, history=()):
         # The last sentence may still change, so it waits.
         ends = [m.end() for m in re.finditer(r"[.!?](?=\s)|\n", body)]
         body = body[: ends[-1]] if ends else ""
-    plan = price_plan(whole, danger, data, history)
-    body = honest(tidy(body, said), priced(whole), plan)
+    body = honest(tidy(body, said), whole, danger, data, history)
     warned = any(h.danger for h in history)
     text = kept(body, data | {"danger": danger or warned})
     text = text if len(text) >= SHORTEST else ""
@@ -488,7 +545,8 @@ def prompt(text, history, data):
             danger = "yes" if h.danger else "no"
             missing = h.missing or "none"
             prices = ", ".join(h.prices) or "none"
-            said = f"DANGER: {danger}\nSHOW: {show}\nMISSING: {missing}\nPRICES: {prices}\n{h.text}\nQUESTION: none\nRECALLS: none"
+            shops = h.shops or "none"
+            said = f"DANGER: {danger}\nSHOW: {show}\nMISSING: {missing}\nPRICES: {prices}\nSHOPS: {shops}\n{h.text}\nQUESTION: none\nRECALLS: none"
             lines.append({"role": "assistant", "content": said})
     facts = json.dumps(data, ensure_ascii=False, separators=(",", ":"))
     note = "DATA for the next message:\n" + facts + ONLY_SAID
@@ -582,8 +640,9 @@ async def write(text, history, data, emit=None):
                     return danger
                 trace("groq", "failed")
                 return None
-            plan = price_plan(content, draft.danger, data, history)
-            draft.reply = honest(tidy(draft.reply, said), draft.prices, plan)
+            draft.reply = honest(
+                tidy(draft.reply, said), content, draft.danger, data, history
+            )
             # The bulletin cannot be used until the engine size is known.
             engine = not data.get("usBulletin", {}).get("engineKnown", True)
             if re.search(r"\?(?=\s|$)", draft.reply) and not engine:

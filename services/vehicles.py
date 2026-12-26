@@ -202,6 +202,15 @@ def makers(model, year=None):
     return listed if len(listed) == 1 else list(found)
 
 
+def models(make, year=None):
+    """Models listed for this make, for a driver who does not know theirs."""
+    return [
+        show(model)
+        for model, years in YEARS.get((make or "").upper(), {}).items()
+        if not year or year in years
+    ]
+
+
 def related(make, model, year):
     """Other listings a driver could mean, such as F-250 Super Duty for an F-250."""
 

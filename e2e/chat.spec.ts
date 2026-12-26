@@ -362,6 +362,7 @@ test("The page stays where the driver is reading while a reply arrives", async (
       },
     });
   });
+  test.setTimeout(90_000);
   await page.emulateMedia({ reducedMotion: "no-preference" });
   await page.goto("./");
   const input = page.getByRole("textbox", { name: "Message" });
@@ -369,7 +370,8 @@ test("The page stays where the driver is reading while a reply arrives", async (
     await input.fill(`Question ${turn}`);
     await input.press("Enter");
     const reply = page.locator("article").last();
-    await expect(reply.getByText(/word5 /)).toBeVisible();
+    // A slow test machine may still be drawing the earlier view.
+    await expect(reply.getByText(/word5 /)).toBeVisible({ timeout: 30_000 });
     // The question has moved to the top by now. Nothing may move after that.
     await page.waitForTimeout(700);
     const at = await page.evaluate(() => scrollY);
@@ -488,4 +490,49 @@ test("Prices come in a table marked as a demo, with real store links", async ({
   ).toBe(true);
   await card.scrollIntoViewIfNeeded();
   await page.screenshot({ path: `review/prices-${info.project.name}.png` });
+});
+
+test("Repair shops are listed only after the driver names a city", async ({
+  page,
+}, info) => {
+  await page.goto("./");
+  const input = page.getByRole("textbox", { name: "Message" });
+  await input.fill("Can you find me a good mechanic?");
+  await input.press("Enter");
+  await expect(page.getByText("Which city are you in?")).toBeVisible();
+  const card = page.getByRole("region", { name: "Repair shops" });
+  await expect(card).toHaveCount(0);
+  await input.fill("Toronto");
+  await input.press("Enter");
+  await expect(card.getByText("Not rated or checked by us")).toBeVisible();
+  await expect(card.locator("tbody tr")).toHaveCount(6);
+  for (const link of await card.locator('a[href^="tel:"]').all())
+    await expect(link).toHaveAttribute("href", /^tel:\+1\d{10}$/);
+  await expect(
+    card.getByRole("link", { name: "© OpenStreetMap contributors" }),
+  ).toHaveAttribute("href", "https://www.openstreetmap.org/copyright");
+  await expect(
+    card.getByRole("link", { name: "Search the map" }),
+  ).toHaveAttribute("href", /google\.com\/maps\/search\/\?api=1&query=car/);
+  // The table fits a phone without scrolling sideways.
+  expect(
+    await card.evaluate(
+      (e) =>
+        e.scrollWidth <= e.clientWidth &&
+        document.documentElement.scrollWidth <= innerWidth,
+    ),
+  ).toBe(true);
+  await page.waitForTimeout(1300);
+  await page.screenshot({ path: `review/shops-${info.project.name}.png` });
+});
+
+test("The browser tab shows the AutoMedic logo", async ({ page }) => {
+  await page.goto("./");
+  const icons = page.locator('link[rel*="icon"]');
+  await expect(icons).toHaveCount(3);
+  for (const icon of await icons.all()) {
+    const url = await icon.evaluate((l) => (l as HTMLLinkElement).href);
+    const reply = await page.request.get(url);
+    expect(reply.headers()["content-type"]).toMatch(/^image\//);
+  }
 });

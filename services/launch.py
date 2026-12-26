@@ -28,24 +28,27 @@ def stack(
     missing=False,
     without_viewer=False,
     without_parts=False,
+    without_shops=False,
     trace=None,
     evidence_db=None,
     render=False,
     groq=None,
 ):
     ports = (
-        [port() for _ in range(5)]
+        [port() for _ in range(6)]
         if test and not fixed
-        else [8790, 8791, 8792, 8793, 8794]
+        else [8790, 8791, 8792, 8793, 8794, 8795]
     )
     if render:
         ports[0] = int(os.getenv("PORT", "10000"))
         if ports[0] in ports[1:] or not 1024 <= ports[0] <= 65535:
             raise RuntimeError("Invalid public port")
-    public, diagnosis, knowledge, visualization, parts = [
+    public, diagnosis, knowledge, visualization, parts, shops = [
         f"http://127.0.0.1:{p}" for p in ports
     ]
-    dkey, kkey, vkey, skey, pkey, okey = (token_urlsafe(32) for _ in range(6))
+    dkey, kkey, vkey, skey, pkey, okey, rkey, mkey = (
+        token_urlsafe(32) for _ in range(8)
+    )
     base = {
         k: v
         for k, v in os.environ.items()
@@ -86,6 +89,8 @@ def stack(
                 "VISUALIZATION_URL": visualization,
                 "PARTS_KEY": pkey,
                 "PARTS_URL": parts,
+                "SHOPS_KEY": rkey,
+                "SHOPS_URL": shops,
             },
         ),
     ]
@@ -104,9 +109,15 @@ def stack(
         ports[4],
         {"PARTS_KEY": pkey, "PARTS_URL": parts, "OFFER_KEY": okey},
     )
+    finder = (
+        "shops",
+        ports[5],
+        {"SHOPS_KEY": rkey, "SHOPS_URL": shops, "MAP_KEY": mkey},
+    )
     helpers = [
         *([] if without_viewer else [viewer]),
         *([] if without_parts else [seller]),
+        *([] if without_shops else [finder]),
     ]
     if render:
         mode = "d1"
@@ -151,7 +162,7 @@ def stack(
                     cwd=ROOT,
                 )
             )
-            if render and name in ("visualization", "parts"):
+            if render and name in ("visualization", "parts", "shops"):
                 continue
             # Bind the public port only after the private services are listening.
             while True:
@@ -178,6 +189,9 @@ def stack(
             "parts": parts,
             "pkey": pkey,
             "okey": okey,
+            "shops": shops,
+            "rkey": rkey,
+            "mkey": mkey,
             "mode": mode,
         }
     finally:
