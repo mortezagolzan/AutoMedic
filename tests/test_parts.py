@@ -11,6 +11,7 @@ from services.common import (
     CATALOGUE,
     OFFER_TOOL,
     REVISION,
+    SCENES,
     Facts,
     Offer,
     Quote,
@@ -233,3 +234,43 @@ def test_A11_the_rest_of_the_answer_survives_without_the_parts_agent(tmp_path):
         assert "Prices are unavailable" in words(answer)
         assert "scene" in [b["type"] for b in answer["blocks"]]
         assert not offers(answer)
+
+
+def test_a_warned_driver_can_still_ask_for_a_price(chat):
+    config, groq, says = chat
+    told = "The prices below are examples made up for this demo. Look for a part that matches your engine."
+    first, price = (
+        "blue smoke and I smell fuel",
+        f"how much is a valve for my {ELANTRA}?",
+    )
+    says(danger=True, prices=["engine valve"], reply=told)
+    # The first warning stands alone, and nothing points to a table that is not there.
+    answer = ask(config, f"{ELANTRA}. {first}. Price of a valve?")
+    assert not offers(answer)
+    assert "below" not in words(answer)
+    # Even if the model repeats the warning, the prices now follow it.
+    answer = ask(config, first, price)
+    assert answer["urgency"] == "urgent"
+    ((quote,),) = [x["quotes"] for x in offers(answer)]
+    assert quote["part"] == "engine valve"
+    assert "prices below" in words(answer)
+    assert '"warned":true' in groq.seen[-1][1]["messages"][-2]["content"]
+
+
+def test_a_reply_never_promises_prices_that_are_not_there(chat):
+    config, _, says = chat
+    told = "The prices below are examples made up for this demo. Look for a part that matches."
+    says(prices=["battery"], reply=told)
+    first = ask(config, "how much is a battery?")
+    assert not offers(first)
+    assert "below" not in words(first)
+    assert "depends on your car" in words(first)
+    says(prices=["turbocharger"], reply=told)
+    assert "no example prices" in words(ask(config, f"{ELANTRA} turbo price?"))
+
+
+def test_every_3d_part_that_can_be_bought_has_a_price():
+    for part, view in SCENES.items():
+        if part not in ("wheel", "engine", "brake_piston"):
+            names = (part.replace("_", " "), view["name"].lower())
+            assert any(map(sold, names)), part

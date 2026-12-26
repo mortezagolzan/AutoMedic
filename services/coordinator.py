@@ -49,7 +49,7 @@ from services.common import (
     trace,
     uid,
 )
-from services.policy import EMERGENCY, extract, missing, urgent
+from services.policy import EMERGENCY, extract, missing, table, urgent
 from services.store import Store, StoreError
 from services.writer import private
 
@@ -247,26 +247,21 @@ async def diagnose(state: State):
         started = time.monotonic()
         result = await wish(absent)
         answer.steps.append(step("Missing 3D view", started, f"{absent}: {result}"))
-    # Never sell anything to a driver in danger.
-    prices = [] if answer.urgency == "urgent" else prices
-    waiting = bool(prices) and wait_for_car(state, answer)
+    facts = state["facts"]
+    danger = answer.urgency == "urgent"
+    car = facts.year and facts.make and facts.model
+    plan = table(prices, danger, car, state["history"])
+    if plan == "wait" or (danger and not written):
+        prices, plan = [], None
+    if plan == "ask" and not any(b.type == "question" for b in answer.blocks):
+        answer.blocks.append(Text(type="question", text=missing(facts)))
     return {
         "answer": answer,
         "parts": parts,
         "missing": absent,
         "prices": prices,
-        "waiting": waiting,
+        "waiting": plan == "ask",
     }
-
-
-def wait_for_car(state, answer):
-    """Parts depend on the car, so ask for it first. Asking once is enough."""
-    facts, history = state["facts"], state["history"]
-    if (facts.year and facts.make and facts.model) or (history and history[-1].waiting):
-        return False
-    if not any(b.type == "question" for b in answer.blocks):
-        answer.blocks.append(Text(type="question", text=missing(facts)))
-    return True
 
 
 async def consult(name, client, owner, rpc, block):

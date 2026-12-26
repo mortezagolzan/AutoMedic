@@ -13,7 +13,7 @@ import time
 import httpx
 
 from services.common import CATALOGUE, MOST_PARTS, SCENES, TLS, Draft, Written, trace
-from services.policy import EMERGENCY
+from services.policy import EMERGENCY, sold, table
 
 URL = "https://api.groq.com/openai/v1/chat/completions"
 # Each model has its own free daily limit. The reply names the one that wrote it.
@@ -81,15 +81,18 @@ none. If the driver did not ask about buying or cost, PRICES is none and you do 
 Safety
 - DANGER is your most important decision, and nothing else checks it. Judge what the driver \
 means, not the exact words or spelling. Say yes if driving this car now could hurt someone: brakes \
-failing, steering lost, fire, smoke, strong fuel smell, a flashing engine light or severe \
+failing, steering lost, fire, smoke from under the hood or inside the car, strong fuel smell, a flashing engine light or severe \
 overheating. A brake pedal that sinks, feels soft or suddenly goes further down than before is \
 failing brakes, even if the car is parked now. With yes, the app puts a fixed warning to \
 stop driving above your reply, so do not repeat it. Your reply still answers the driver: what is \
 probably wrong and how that causes what they notice, what they can look at while parked, and what \
 to tell the mechanic or tow driver. Never suggest driving any further, not even slowly or to a \
 shop, and no tricks to keep going.
-- Say no for wear and noises that only need a check soon, for general questions, and for a danger \
-that is over or was already answered with the warning, unless it is getting worse. Then help.
+- Say no for wear and noises that only need a check soon, such as burning oil or blue exhaust \
+smoke with no other sign of danger, for general questions, and for a danger that is over.
+- If "warned" in DATA is true, the driver has already seen the warning in this chat. Then say yes \
+only for a new danger or one that is getting worse, never for a follow-up, a request to see a part \
+or a price question. Just help, and still never suggest driving the car.
 - Never say a car is safe or fine to drive. Never tell anyone to test a fault by driving, open a \
 hot radiator, work under a car or touch the fuel, airbag or high-voltage systems.
 - A driver may only look, listen and smell while parked, or check a fluid level or tire pressure \
@@ -155,6 +158,11 @@ PRICES = re.compile(
 URGING = re.compile(
     r"\b(?:keep|continue) (?:going|driving)\b|\bpump(?:ing)? (?:it|the|your)\b"
     r"|\bdriv(?:e|ing) (?:it |the car |your car )?(?:to|home|slowly|carefully|gently)\b",
+    re.IGNORECASE,
+)
+PROMISE = re.compile(
+    r"\b(?:prices?|table|offers?|links)\b[^.!?]*\bbelow\b"
+    r"|\bbelow\b[^.!?]*\b(?:prices?|table|offers?|links)\b",
     re.IGNORECASE,
 )
 # Without a new view, a sentence must not point to one.
@@ -295,6 +303,25 @@ def tidy(reply, said):
     return without_side(LIST.sub("\n- ", reply), said)
 
 
+def honest(reply, prices, plan):
+    """Do not point to prices that the app will not show."""
+    if plan == "show" and any(map(sold, prices)):
+        return reply
+    instead = {
+        "wait": "Get safe first. I can compare prices for you after that.",
+        "ask": "The right part depends on your car.",
+        "show": "I have no example prices for this part, but the store links below can help.",
+    }.get(plan, "")
+    lines = []
+    for line in reply.split("\n"):
+        parts = re.split(r"(?<=[.!?])\s+", line)
+        for i, part in enumerate(parts):
+            if PROMISE.search(part):
+                parts[i], instead = instead, ""
+        lines.append(" ".join(filter(None, parts)))
+    return "\n".join(lines)
+
+
 def allowed(sentence, data):
     alone = Draft(reply=sentence, question=None, recalls=[], danger=False)
     return not sentence.strip() or problems(alone, data) is None
@@ -423,10 +450,16 @@ def parse(content):
     )
 
 
-def so_far(content, data, said):
+def price_plan(content, danger, data, history):
+    car = data.get("vehicle", {})
+    known = all(car.get(k) for k in ("year", "make", "model"))
+    return table(priced(content), danger, known, history)
+
+
+def so_far(content, data, said, history=()):
     """The finished, checked sentences of an unfinished reply, after the warning if any."""
-    content = bodied(content.replace("*", ""))
-    found = UNFINISHED.match(content)
+    whole = content.replace("*", "")
+    found = UNFINISHED.match(bodied(whole))
     if not found:
         return ""
     danger, body = found[1].lower() == "yes", found[2]
@@ -436,7 +469,10 @@ def so_far(content, data, said):
         # The last sentence may still change, so it waits.
         ends = [m.end() for m in re.finditer(r"[.!?](?=\s)|\n", body)]
         body = body[: ends[-1]] if ends else ""
-    text = kept(tidy(body, said), data | {"danger": danger})
+    plan = price_plan(whole, danger, data, history)
+    body = honest(tidy(body, said), priced(whole), plan)
+    warned = any(h.danger for h in history)
+    text = kept(body, data | {"danger": danger or warned})
     text = text if len(text) >= SHORTEST else ""
     return f"{EMERGENCY}\n{text}".strip() if danger else text
 
@@ -503,7 +539,9 @@ async def write(text, history, data, emit=None):
         return None
     said = " ".join([text, *(h.text for h in history if h.driver)])
     seen = opened(history)
-    messages = prompt(text, history, data | {"viewsOpen": seen} if seen else data)
+    warned = any(h.danger for h in history)
+    known = ({"viewsOpen": seen} if seen else {}) | ({"warned": True} if warned else {})
+    messages = prompt(text, history, data | known)
     async with httpx.AsyncClient(trust_env=False, timeout=9, verify=TLS) as client:
         for model in (*MODELS, None, *MODELS):
             if not model:
@@ -520,7 +558,11 @@ async def write(text, history, data, emit=None):
                 async with asyncio.timeout(12):
                     async for content in generate(client, model, messages):
                         rules = data | {"noView": repeats(content, history)}
-                        if emit and (ready := so_far(content, rules, said)) != shown:
+                        if (
+                            emit
+                            and (ready := so_far(content, rules, said, history))
+                            != shown
+                        ):
                             shown = ready
                             emit(ready)
                 draft = parse(content)
@@ -540,7 +582,8 @@ async def write(text, history, data, emit=None):
                     return danger
                 trace("groq", "failed")
                 return None
-            draft.reply = tidy(draft.reply, said)
+            plan = price_plan(content, draft.danger, data, history)
+            draft.reply = honest(tidy(draft.reply, said), draft.prices, plan)
             # The bulletin cannot be used until the engine size is known.
             engine = not data.get("usBulletin", {}).get("engineKnown", True)
             if re.search(r"\?(?=\s|$)", draft.reply) and not engine:
@@ -550,7 +593,7 @@ async def write(text, history, data, emit=None):
             if repeated:
                 trace("groq", "view already open")
                 draft.show = []
-            rules = data | {"danger": draft.danger, "noView": repeated}
+            rules = data | {"danger": draft.danger or warned, "noView": repeated}
             reason = problems(draft, rules)
             if reason:
                 draft = cleaned(draft, rules)
