@@ -36,10 +36,10 @@ GOOD = {
 }
 
 
-def labelled(reply, question, recalls, danger, show=(), missing=None):
+def labelled(reply, question, recalls, danger, show=(), missing=None, prices=()):
     return (
         f"DANGER: {'yes' if danger else 'no'}\nSHOW: {', '.join(show) or 'none'}\n"
-        f"MISSING: {missing or 'none'}\n"
+        f"MISSING: {missing or 'none'}\nPRICES: {', '.join(prices) or 'none'}\n"
         f"{reply}\n"
         f"QUESTION: {question or 'none'}\nRECALLS: {', '.join(recalls) or 'none'}"
     )
@@ -99,11 +99,10 @@ class Groq:
 
 
 @contextmanager
-def running(trace):
+def running(trace, **options):
     groq = Groq()
-    with stack(
-        test=True, trace=trace, groq={"GROQ_API_KEY": KEY, "GROQ_TEST_URL": groq.url}
-    ) as config:
+    keys = {"GROQ_API_KEY": KEY, "GROQ_TEST_URL": groq.url}
+    with stack(test=True, trace=trace, groq=keys, **options) as config:
         yield config, groq
     groq.server.shutdown()
 
@@ -189,6 +188,9 @@ def test_recall_cards_come_from_our_data(chat):
         {"reply": "It is perfectly safe to drive."},
         {"reply": "See https://example.org for help."},
         {"reply": "That costs about $200."},
+        {"reply": "Pads are usually 40 to 80 dollars."},
+        {"reply": "Expect around CAD 60 for a set."},
+        {"reply": "The parts usually cost a few hundred dollars each."},
         {"reply": "Spin each wheel by hand and listen."},
         {"reply": ""},
     ],

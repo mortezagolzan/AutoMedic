@@ -23,7 +23,9 @@ from services.a2a import (
     CompleteTask,
     Control,
     DiagnosisClient,
+    PartsClient,
     VisualizationClient,
+    parts_message,
     send_message,
     show_message,
 )
@@ -35,6 +37,7 @@ from services.common import (
     Facts,
     Line,
     NoteBlock,
+    OffersBlock,
     RecallBlock,
     SceneBlock,
     Source,
@@ -46,7 +49,7 @@ from services.common import (
     trace,
     uid,
 )
-from services.policy import EMERGENCY, extract, urgent
+from services.policy import EMERGENCY, extract, missing, urgent
 from services.store import Store, StoreError
 from services.writer import private
 
@@ -54,9 +57,10 @@ db = database("coordinator")
 store = Store("coordinator", db)
 agent = DiagnosisClient()
 viewer = VisualizationClient()
-# The Visualization agent starts last, so right after a start it may need a moment.
+seller = PartsClient()
+# These two start last, so right after a start they may need a moment.
 STARTED = time.monotonic()
-WARMUP = float(os.environ.get("VIEWER_WARMUP", "0"))
+WARMUP = float(os.environ.get("HELPER_WARMUP", "0"))
 PATIENCE = 20
 
 
@@ -118,6 +122,11 @@ class State(TypedDict, total=False):
     answer: Answer
     parts: list[str]
     missing: str | None
+    prices: list[str]
+    # The prices wait until the driver names the car.
+    waiting: bool
+    view: tuple
+    offers: tuple
 
 
 async def wish(part):
@@ -131,7 +140,7 @@ async def wish(part):
         return "Could not be saved"
 
 
-def remember(facts, history, turn, answer, missing=None):
+def remember(facts, history, turn, answer, **noted):
     """Facts and the last few lines, kept only until the session ends or is reset."""
     texts = [b.text for b in answer.blocks if isinstance(b, Text)]
     # The model should see its own words, not the warning the app added.
@@ -150,7 +159,7 @@ def remember(facts, history, turn, answer, missing=None):
                 text=private(said)[:700],
                 show=show,
                 danger=answer.urgency == "urgent",
-                missing=missing,
+                **noted,
             )
         )
     return json.dumps(
@@ -221,7 +230,7 @@ def shown(finding):
 async def diagnose(state: State):
     """Ask Diagnosis, then note which parts it wants shown and what each stage did."""
     started = time.monotonic()
-    answer, parts, inner, written = await delegate(state)
+    answer, parts, prices, inner, written = await delegate(state)
     result = {
         "completed": "Answered",
         "partial": "Answered in part",
@@ -233,25 +242,40 @@ async def diagnose(state: State):
     answer.steps = [stage, *inner, check]
     if not written and answer.urgency == "urgent":
         parts = []
-    missing = written.missing if written else None
-    if missing:
+    absent = written.missing if written else None
+    if absent:
         started = time.monotonic()
-        result = await wish(missing)
-        answer.steps.append(step("Missing 3D view", started, f"{missing}: {result}"))
-    return {"answer": answer, "parts": parts, "missing": missing}
+        result = await wish(absent)
+        answer.steps.append(step("Missing 3D view", started, f"{absent}: {result}"))
+    # Never sell anything to a driver in danger.
+    prices = [] if answer.urgency == "urgent" else prices
+    waiting = bool(prices) and wait_for_car(state, answer)
+    return {
+        "answer": answer,
+        "parts": parts,
+        "missing": absent,
+        "prices": prices,
+        "waiting": waiting,
+    }
 
 
-async def visualize(state: State):
-    """Add the 3D view. If this agent fails, the answer still stands."""
-    answer = state["answer"]
-    main, *others = state["parts"]
+def wait_for_car(state, answer):
+    """Parts depend on the car, so ask for it first. Asking once is enough."""
+    facts, history = state["facts"], state["history"]
+    if (facts.year and facts.make and facts.model) or (history and history[-1].waiting):
+        return False
+    if not any(b.type == "question" for b in answer.blocks):
+        answer.blocks.append(Text(type="question", text=missing(facts)))
+    return True
+
+
+async def consult(name, client, owner, rpc, block):
+    """One helper's card and steps. If it fails, the answer still stands without it."""
     started = time.monotonic()
-    rpc = show_message(state["turn"].turnId, state["context"], main, others[:3])
-    inner = []
     try:
         while True:
             try:
-                task = await viewer.call(state["owner"], rpc)
+                task = await client.call(owner, rpc)
                 break
             except (httpx.HTTPError, TimeoutError, ValueError, TypeError):
                 now = time.monotonic()
@@ -259,11 +283,8 @@ async def visualize(state: State):
                     raise
                 await asyncio.sleep(0.5)
         found = task.artifacts[0].parts[0].data
-        words = (i for i, b in enumerate(answer.blocks) if b.type != "text")
-        answer.blocks.insert(
-            next(words, len(answer.blocks)), SceneBlock(scene=found.scene)
-        )
-        result, inner = found.scene.name, found.steps
+        card, result = block(found)
+        return [card], [step(name, started, result), *found.steps]
     except (
         httpx.HTTPError,
         ValueError,
@@ -272,15 +293,68 @@ async def visualize(state: State):
         KeyError,
         AttributeError,
     ):
-        trace("visualization", "unavailable")
-        result = "Unavailable"
-    answer.steps += [step("Visualization agent (A2A)", started, result), *inner]
+        trace(name, "unavailable")
+        return [], [step(name, started, "Unavailable")]
+
+
+async def visualize(state: State):
+    main, *others = state["parts"]
+    rpc = show_message(state["turn"].turnId, state["context"], main, others[:3])
+    view = await consult(
+        "Visualization agent (A2A)",
+        viewer,
+        state["owner"],
+        rpc,
+        lambda found: (SceneBlock(scene=found.scene), found.scene.name),
+    )
+    return {"view": view}
+
+
+async def shop(state: State):
+    rpc = parts_message(
+        state["turn"].turnId, state["context"], state["prices"], state["facts"]
+    )
+    offers = await consult(
+        "Parts agent (A2A)",
+        seller,
+        state["owner"],
+        rpc,
+        lambda found: (
+            OffersBlock(offers=found.offers),
+            ", ".join(q.part for q in found.offers.quotes)[:80],
+        ),
+    )
+    if not offers[0]:
+        offers = [Text(text="Prices are unavailable right now.")], offers[1]
+    return {"offers": offers}
+
+
+def helpers_for(state: State):
+    """The helpers this answer needs. They run at the same time."""
+    wanted = [
+        *(["visualization"] if state["parts"] else []),
+        *(["parts"] if state["prices"] and not state["waiting"] else []),
+    ]
+    return wanted or "compose"
+
+
+def compose(state: State):
+    """Put the helpers' cards after the words and before any other card or question."""
+    answer = state["answer"]
+    at = next(
+        (i for i, b in enumerate(answer.blocks) if b.type != "text"),
+        len(answer.blocks),
+    )
+    for cards, steps in filter(None, (state.get("view"), state.get("offers"))):
+        answer.blocks[at:at] = cards
+        at += len(cards)
+        answer.steps += steps
     return {"answer": answer}
 
 
 async def delegate(state: State):
-    """Diagnosis's answer, the parts it wants shown and its own stages, and what the model
-    wrote, if anything."""
+    """Diagnosis's answer, the parts to show, the parts to price, its own stages, and what
+    the model wrote, if anything."""
     turn = state["turn"]
     rpc = send_message(
         turn.turnId,
@@ -296,7 +370,7 @@ async def delegate(state: State):
         if isinstance(task, CompleteTask):
             f = task.artifacts[0].parts[0].data
             if f.written:
-                return conversation(turn, f), shown(f), f.steps, f.written
+                return conversation(turn, f), shown(f), f.prices, f.steps, f.written
             # Say first that a code has no matching evidence.
             gaps = [t for t in f.unknowns if t.startswith("Evidence gap")]
             blocks = [Text(text=t) for t in gaps]
@@ -316,6 +390,7 @@ async def delegate(state: State):
                     blocks=blocks,
                 ),
                 shown(f),
+                f.prices,
                 f.steps,
                 None,
             )
@@ -329,6 +404,7 @@ async def delegate(state: State):
                         Text(type="question", text=task.status.message.parts[0].text)
                     ],
                 ),
+                [],
                 [],
                 [],
                 None,
@@ -347,6 +423,7 @@ async def delegate(state: State):
         ),
         [],
         [],
+        [],
         None,
     )
 
@@ -357,12 +434,14 @@ graph.add_node("diagnosis", diagnose)
 graph.add_edge(START, "read")
 graph.add_edge("read", "diagnosis")
 graph.add_node("visualization", visualize)
+graph.add_node("parts", shop)
+graph.add_node("compose", compose)
 graph.add_conditional_edges(
-    "diagnosis",
-    lambda s: "visualization" if s["parts"] else END,
-    ["visualization", END],
+    "diagnosis", helpers_for, ["visualization", "parts", "compose"]
 )
-graph.add_edge("visualization", END)
+graph.add_edge("visualization", "compose")
+graph.add_edge("parts", "compose")
+graph.add_edge("compose", END)
 workflow = graph.compile()
 
 
@@ -505,7 +584,15 @@ async def chat(request: Request):
             answer = result["answer"]
             changed = await store.run(
                 "finish",
-                remember(result["facts"], history, turn, answer, result["missing"]),
+                remember(
+                    result["facts"],
+                    history,
+                    turn,
+                    answer,
+                    missing=result["missing"],
+                    prices=result["prices"],
+                    waiting=result["waiting"],
+                ),
                 str(answer.taskId) if answer.taskId else None,
                 int(time.time()) + TTL,
                 fingerprint,

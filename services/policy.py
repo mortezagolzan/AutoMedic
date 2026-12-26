@@ -1,6 +1,6 @@
 import re
 
-from services.common import NOTES, SCENES, Facts
+from services.common import CATALOGUE, MOST_PARTS, NOTES, SCENES, Facts
 from services.vehicles import YEARS, makers, recognize, related, show, spelled
 
 EMERGENCY = "Stop as safely as possible. Avoid further driving. If you are in immediate danger, call 911 in Canada as soon as it is safe to do so. Arrange roadside assistance or a tow."
@@ -56,6 +56,54 @@ def part(text, words=ASKS):
 def named(text):
     """Any part the message names, however it is worded."""
     return part(text, NAMED)
+
+
+def singular(name):
+    return " ".join(name.lower().replace("-", " ").split()).removesuffix("s")
+
+
+SOLD = {
+    singular(name): part["name"]
+    for part in CATALOGUE.values()
+    for name in (part["name"], *part["also"])
+}
+SOLD_WORDS = re.compile(
+    r"\b(" + "|".join(sorted(map(re.escape, SOLD), key=len, reverse=True)) + r")s?\b"
+)
+YEAR = re.compile(r"\b(?:19|20)\d\d\b")
+PRICE = re.compile(r"\b(?:prices?|pric(?:ed|ing)|costs?|buy|how much)\b")
+
+
+def sold(name):
+    """The catalogue's own name for this part, if it lists it."""
+    return SOLD.get(re.sub(r"^(?:front|rear) ", "", singular(name)))
+
+
+def wants_prices(text, history):
+    """Parts to price. Used only when the model is unavailable, like the words above."""
+    text = " ".join(text.lower().replace("-", " ").split())
+    if PRICE.search(text):
+        found = [SOLD[name] for name in SOLD_WORDS.findall(text)]
+        return list(dict.fromkeys(found))[:MOST_PARTS]
+    # The driver has just named the car we asked for.
+    waiting = history and history[-1].waiting
+    if waiting and (YEAR.search(text) or recognize(text, None, None, None)):
+        return history[-1].prices
+    return []
+
+
+def missing(facts):
+    """The one question that would let a recall check go ahead."""
+    if facts.model and not facts.make:
+        makes = " or ".join(show(m) for m in makers(facts.model))
+        year = "" if facts.year else " And what year is it?"
+        return f"Which make is your {facts.model}: {makes}?{year}"
+    if facts.make and not facts.model:
+        year = "" if facts.year else " and year"
+        return f"Which {facts.make} model{year} do you have?"
+    if facts.model:
+        return f"What model year is your {facts.model}?"
+    return "Which make, model and year is your vehicle? Please ask about one at a time."
 
 
 def vehicle(text, prior, year):

@@ -1,0 +1,1676 @@
+[
+  {
+    "name": "brake pads",
+    "unit": "set of 4",
+    "also": ["brake pad set", "disc brake pads", "pads"],
+    "offers": [
+      {
+        "seller": "Demo Store A",
+        "sku": "DEMO-01A",
+        "grade": "Standard",
+        "unit": "set of 4",
+        "priceCents": 5549,
+        "shippingCents": null,
+        "condition": "new",
+        "stock": "in",
+        "fit": "verified"
+      },
+      {
+        "seller": "Demo Store B",
+        "sku": "DEMO-01B",
+        "grade": "Economy",
+        "unit": "set of 4",
+        "priceCents": 4249,
+        "shippingCents": 1295,
+        "condition": "new",
+        "stock": "in",
+        "fit": "verified"
+      },
+      {
+        "seller": "Demo Store C",
+        "sku": "DEMO-01C",
+        "grade": "Premium",
+        "unit": "set of 4",
+        "priceCents": 8049,
+        "shippingCents": 0,
+        "condition": "new",
+        "stock": "in",
+        "fit": "verified"
+      },
+      {
+        "seller": "Demo Store D",
+        "sku": "DEMO-01D",
+        "grade": "Standard",
+        "unit": "set of 4",
+        "priceCents": 6399,
+        "shippingCents": 995,
+        "condition": "new",
+        "stock": "in",
+        "fit": "verified"
+      },
+      {
+        "seller": "Demo Store E",
+        "sku": "DEMO-01E",
+        "grade": "Economy",
+        "unit": "set of 4",
+        "priceCents": 2849,
+        "shippingCents": null,
+        "condition": "new",
+        "stock": "out",
+        "fit": "verified"
+      }
+    ]
+  },
+  {
+    "name": "brake rotor",
+    "unit": "one rotor",
+    "also": ["rotor", "brake disc", "disc rotor"],
+    "offers": [
+      {
+        "seller": "Demo Store A",
+        "sku": "DEMO-02A",
+        "grade": "Standard",
+        "unit": "one rotor",
+        "priceCents": 8149,
+        "shippingCents": null,
+        "condition": "new",
+        "stock": "in",
+        "fit": "verified"
+      },
+      {
+        "seller": "Demo Store B",
+        "sku": "DEMO-02B",
+        "grade": "Economy",
+        "unit": "one rotor",
+        "priceCents": 5895,
+        "shippingCents": 995,
+        "condition": "new",
+        "stock": "in",
+        "fit": "verified"
+      },
+      {
+        "seller": "Demo Store C",
+        "sku": "DEMO-02C",
+        "grade": "Premium",
+        "unit": "one rotor",
+        "priceCents": 10699,
+        "shippingCents": 0,
+        "condition": "new",
+        "stock": "in",
+        "fit": "verified"
+      },
+      {
+        "seller": "Demo Store D",
+        "sku": "DEMO-02D",
+        "grade": "Standard",
+        "unit": "one rotor",
+        "priceCents": 9699,
+        "shippingCents": null,
+        "condition": "new",
+        "stock": "in",
+        "fit": "verified"
+      },
+      {
+        "seller": "Demo Store E",
+        "sku": "DEMO-02E",
+        "grade": "Economy",
+        "unit": "one rotor",
+        "priceCents": 4349,
+        "shippingCents": null,
+        "condition": "new",
+        "stock": "in",
+        "fit": "uncertain"
+      }
+    ]
+  },
+  {
+    "name": "brake caliper",
+    "unit": "one caliper",
+    "also": ["caliper"],
+    "offers": [
+      {
+        "seller": "Demo Store A",
+        "sku": "DEMO-03A",
+        "grade": "Standard",
+        "unit": "one caliper",
+        "priceCents": 13395,
+        "shippingCents": null,
+        "condition": "new",
+        "stock": "in",
+        "fit": "verified"
+      },
+      {
+        "seller": "Demo Store B",
+        "sku": "DEMO-03B",
+        "grade": "Economy",
+        "unit": "one caliper",
+        "priceCents": 10349,
+        "shippingCents": 995,
+        "condition": "new",
+        "stock": "in",
+        "fit": "verified"
+      },
+      {
+        "seller": "Demo Store C",
+        "sku": "DEMO-03C",
+        "grade": "Premium",
+        "unit": "one caliper",
+        "priceCents": 18249,
+        "shippingCents": 0,
+        "condition": "new",
+        "stock": "in",
+        "fit": "verified"
+      },
+      {
+        "seller": "Demo Store D",
+        "sku": "DEMO-03D",
+        "grade": "Standard",
+        "unit": "one caliper",
+        "priceCents": 14599,
+        "shippingCents": 995,
+        "condition": "new",
+        "stock": "in",
+        "fit": "verified"
+      },
+      {
+        "seller": "Demo Store E",
+        "sku": "DEMO-03E",
+        "grade": "Economy",
+        "unit": "one caliper",
+        "priceCents": 6595,
+        "shippingCents": null,
+        "condition": "used",
+        "stock": "in",
+        "fit": "verified"
+      }
+    ]
+  },
+  {
+    "name": "brake fluid",
+    "unit": "500 mL bottle",
+    "also": [],
+    "offers": [
+      {
+        "seller": "Demo Store A",
+        "sku": "DEMO-04A",
+        "grade": "Standard",
+        "unit": "500 mL bottle",
+        "priceCents": 1499,
+        "shippingCents": null,
+        "condition": "new",
+        "stock": "in",
+        "fit": "verified"
+      },
+      {
+        "seller": "Demo Store B",
+        "sku": "DEMO-04B",
+        "grade": "Economy",
+        "unit": "500 mL bottle",
+        "priceCents": 1099,
+        "shippingCents": 995,
+        "condition": "new",
+        "stock": "in",
+        "fit": "verified"
+      },
+      {
+        "seller": "Demo Store C",
+        "sku": "DEMO-04C",
+        "grade": "Premium",
+        "unit": "500 mL bottle",
+        "priceCents": 2095,
+        "shippingCents": 0,
+        "condition": "new",
+        "stock": "in",
+        "fit": "verified"
+      },
+      {
+        "seller": "Demo Store D",
+        "sku": "DEMO-04D",
+        "grade": "Standard",
+        "unit": "500 mL bottle",
+        "priceCents": 1649,
+        "shippingCents": null,
+        "condition": "new",
+        "stock": "in",
+        "fit": "verified"
+      },
+      {
+        "seller": "Demo Store E",
+        "sku": "DEMO-04E",
+        "grade": "Economy",
+        "unit": "unknown",
+        "priceCents": 799,
+        "shippingCents": null,
+        "condition": "new",
+        "stock": "in",
+        "fit": "verified"
+      }
+    ]
+  },
+  {
+    "name": "brake master cylinder",
+    "unit": "one unit",
+    "also": ["master cylinder"],
+    "offers": [
+      {
+        "seller": "Demo Store A",
+        "sku": "DEMO-05A",
+        "grade": "Standard",
+        "unit": "one unit",
+        "priceCents": 17599,
+        "shippingCents": null,
+        "condition": "new",
+        "stock": "in",
+        "fit": "verified"
+      },
+      {
+        "seller": "Demo Store B",
+        "sku": "DEMO-05B",
+        "grade": "Economy",
+        "unit": "one unit",
+        "priceCents": 13395,
+        "shippingCents": 1495,
+        "condition": "new",
+        "stock": "in",
+        "fit": "verified"
+      },
+      {
+        "seller": "Demo Store C",
+        "sku": "DEMO-05C",
+        "grade": "Premium",
+        "unit": "one unit",
+        "priceCents": 24895,
+        "shippingCents": 0,
+        "condition": "new",
+        "stock": "in",
+        "fit": "verified"
+      },
+      {
+        "seller": "Demo Store D",
+        "sku": "DEMO-05D",
+        "grade": "Standard",
+        "unit": "one unit",
+        "priceCents": 19749,
+        "shippingCents": 995,
+        "condition": "new",
+        "stock": "in",
+        "fit": "verified"
+      },
+      {
+        "seller": "Demo Store E",
+        "sku": "DEMO-05E",
+        "grade": "Economy",
+        "unit": "one unit",
+        "priceCents": 9649,
+        "shippingCents": null,
+        "condition": "new",
+        "stock": "out",
+        "fit": "verified"
+      }
+    ]
+  },
+  {
+    "name": "spark plugs",
+    "unit": "set of 4",
+    "also": ["spark plug set"],
+    "offers": [
+      {
+        "seller": "Demo Store A",
+        "sku": "DEMO-06A",
+        "grade": "Standard",
+        "unit": "set of 4",
+        "priceCents": 4695,
+        "shippingCents": null,
+        "condition": "new",
+        "stock": "in",
+        "fit": "verified"
+      },
+      {
+        "seller": "Demo Store B",
+        "sku": "DEMO-06B",
+        "grade": "Economy",
+        "unit": "set of 4",
+        "priceCents": 3595,
+        "shippingCents": 1495,
+        "condition": "new",
+        "stock": "in",
+        "fit": "verified"
+      },
+      {
+        "seller": "Demo Store C",
+        "sku": "DEMO-06C",
+        "grade": "Premium",
+        "unit": "set of 4",
+        "priceCents": 6895,
+        "shippingCents": 0,
+        "condition": "new",
+        "stock": "in",
+        "fit": "verified"
+      },
+      {
+        "seller": "Demo Store D",
+        "sku": "DEMO-06D",
+        "grade": "Standard",
+        "unit": "set of 4",
+        "priceCents": 5195,
+        "shippingCents": null,
+        "condition": "new",
+        "stock": "in",
+        "fit": "verified"
+      },
+      {
+        "seller": "Demo Store E",
+        "sku": "DEMO-06E",
+        "grade": "Economy",
+        "unit": "set of 4",
+        "priceCents": 2495,
+        "shippingCents": null,
+        "condition": "new",
+        "stock": "in",
+        "fit": "uncertain"
+      }
+    ]
+  },
+  {
+    "name": "ignition coil",
+    "unit": "one coil",
+    "also": ["coil", "coil pack"],
+    "offers": [
+      {
+        "seller": "Demo Store A",
+        "sku": "DEMO-07A",
+        "grade": "Standard",
+        "unit": "one coil",
+        "priceCents": 6795,
+        "shippingCents": null,
+        "condition": "new",
+        "stock": "in",
+        "fit": "verified"
+      },
+      {
+        "seller": "Demo Store B",
+        "sku": "DEMO-07B",
+        "grade": "Economy",
+        "unit": "one coil",
+        "priceCents": 4999,
+        "shippingCents": 1295,
+        "condition": "new",
+        "stock": "in",
+        "fit": "verified"
+      },
+      {
+        "seller": "Demo Store C",
+        "sku": "DEMO-07C",
+        "grade": "Premium",
+        "unit": "one coil",
+        "priceCents": 9199,
+        "shippingCents": 0,
+        "condition": "new",
+        "stock": "in",
+        "fit": "verified"
+      },
+      {
+        "seller": "Demo Store D",
+        "sku": "DEMO-07D",
+        "grade": "Standard",
+        "unit": "one coil",
+        "priceCents": 7695,
+        "shippingCents": 995,
+        "condition": "new",
+        "stock": "in",
+        "fit": "verified"
+      },
+      {
+        "seller": "Demo Store E",
+        "sku": "DEMO-07E",
+        "grade": "Economy",
+        "unit": "one coil",
+        "priceCents": 3699,
+        "shippingCents": null,
+        "condition": "used",
+        "stock": "in",
+        "fit": "verified"
+      }
+    ]
+  },
+  {
+    "name": "battery",
+    "unit": "one battery",
+    "also": ["car battery"],
+    "offers": [
+      {
+        "seller": "Demo Store A",
+        "sku": "DEMO-08A",
+        "grade": "Standard",
+        "unit": "one battery",
+        "priceCents": 24849,
+        "shippingCents": null,
+        "condition": "new",
+        "stock": "in",
+        "fit": "verified"
+      },
+      {
+        "seller": "Demo Store B",
+        "sku": "DEMO-08B",
+        "grade": "Economy",
+        "unit": "one battery",
+        "priceCents": 18795,
+        "shippingCents": 995,
+        "condition": "new",
+        "stock": "in",
+        "fit": "verified"
+      },
+      {
+        "seller": "Demo Store C",
+        "sku": "DEMO-08C",
+        "grade": "Premium",
+        "unit": "one battery",
+        "priceCents": 33749,
+        "shippingCents": 0,
+        "condition": "new",
+        "stock": "in",
+        "fit": "verified"
+      },
+      {
+        "seller": "Demo Store D",
+        "sku": "DEMO-08D",
+        "grade": "Standard",
+        "unit": "one battery",
+        "priceCents": 27495,
+        "shippingCents": null,
+        "condition": "new",
+        "stock": "in",
+        "fit": "verified"
+      },
+      {
+        "seller": "Demo Store E",
+        "sku": "DEMO-08E",
+        "grade": "Economy",
+        "unit": "unknown",
+        "priceCents": 12699,
+        "shippingCents": null,
+        "condition": "new",
+        "stock": "in",
+        "fit": "verified"
+      }
+    ]
+  },
+  {
+    "name": "alternator",
+    "unit": "one unit",
+    "also": [],
+    "offers": [
+      {
+        "seller": "Demo Store A",
+        "sku": "DEMO-09A",
+        "grade": "Standard",
+        "unit": "one unit",
+        "priceCents": 34395,
+        "shippingCents": null,
+        "condition": "new",
+        "stock": "in",
+        "fit": "verified"
+      },
+      {
+        "seller": "Demo Store B",
+        "sku": "DEMO-09B",
+        "grade": "Economy",
+        "unit": "one unit",
+        "priceCents": 24199,
+        "shippingCents": 1495,
+        "condition": "new",
+        "stock": "in",
+        "fit": "verified"
+      },
+      {
+        "seller": "Demo Store C",
+        "sku": "DEMO-09C",
+        "grade": "Premium",
+        "unit": "one unit",
+        "priceCents": 44495,
+        "shippingCents": 0,
+        "condition": "new",
+        "stock": "in",
+        "fit": "verified"
+      },
+      {
+        "seller": "Demo Store D",
+        "sku": "DEMO-09D",
+        "grade": "Standard",
+        "unit": "one unit",
+        "priceCents": 35249,
+        "shippingCents": 995,
+        "condition": "new",
+        "stock": "in",
+        "fit": "verified"
+      },
+      {
+        "seller": "Demo Store E",
+        "sku": "DEMO-09E",
+        "grade": "Economy",
+        "unit": "one unit",
+        "priceCents": 17149,
+        "shippingCents": null,
+        "condition": "new",
+        "stock": "out",
+        "fit": "verified"
+      }
+    ]
+  },
+  {
+    "name": "serpentine belt",
+    "unit": "one belt",
+    "also": ["drive belt", "accessory belt"],
+    "offers": [
+      {
+        "seller": "Demo Store A",
+        "sku": "DEMO-10A",
+        "grade": "Standard",
+        "unit": "one belt",
+        "priceCents": 4749,
+        "shippingCents": null,
+        "condition": "new",
+        "stock": "in",
+        "fit": "verified"
+      },
+      {
+        "seller": "Demo Store B",
+        "sku": "DEMO-10B",
+        "grade": "Economy",
+        "unit": "one belt",
+        "priceCents": 3295,
+        "shippingCents": 1495,
+        "condition": "new",
+        "stock": "in",
+        "fit": "verified"
+      },
+      {
+        "seller": "Demo Store C",
+        "sku": "DEMO-10C",
+        "grade": "Premium",
+        "unit": "one belt",
+        "priceCents": 6695,
+        "shippingCents": 0,
+        "condition": "new",
+        "stock": "in",
+        "fit": "verified"
+      },
+      {
+        "seller": "Demo Store D",
+        "sku": "DEMO-10D",
+        "grade": "Standard",
+        "unit": "one belt",
+        "priceCents": 4895,
+        "shippingCents": null,
+        "condition": "new",
+        "stock": "in",
+        "fit": "verified"
+      },
+      {
+        "seller": "Demo Store E",
+        "sku": "DEMO-10E",
+        "grade": "Economy",
+        "unit": "one belt",
+        "priceCents": 2349,
+        "shippingCents": null,
+        "condition": "new",
+        "stock": "in",
+        "fit": "uncertain"
+      }
+    ]
+  },
+  {
+    "name": "thermostat",
+    "unit": "one unit",
+    "also": ["engine thermostat"],
+    "offers": [
+      {
+        "seller": "Demo Store A",
+        "sku": "DEMO-11A",
+        "grade": "Standard",
+        "unit": "one unit",
+        "priceCents": 3699,
+        "shippingCents": null,
+        "condition": "new",
+        "stock": "in",
+        "fit": "verified"
+      },
+      {
+        "seller": "Demo Store B",
+        "sku": "DEMO-11B",
+        "grade": "Economy",
+        "unit": "one unit",
+        "priceCents": 2695,
+        "shippingCents": 1295,
+        "condition": "new",
+        "stock": "in",
+        "fit": "verified"
+      },
+      {
+        "seller": "Demo Store C",
+        "sku": "DEMO-11C",
+        "grade": "Premium",
+        "unit": "one unit",
+        "priceCents": 4995,
+        "shippingCents": 0,
+        "condition": "new",
+        "stock": "in",
+        "fit": "verified"
+      },
+      {
+        "seller": "Demo Store D",
+        "sku": "DEMO-11D",
+        "grade": "Standard",
+        "unit": "one unit",
+        "priceCents": 3749,
+        "shippingCents": null,
+        "condition": "new",
+        "stock": "in",
+        "fit": "verified"
+      },
+      {
+        "seller": "Demo Store E",
+        "sku": "DEMO-11E",
+        "grade": "Economy",
+        "unit": "one unit",
+        "priceCents": 1799,
+        "shippingCents": null,
+        "condition": "used",
+        "stock": "in",
+        "fit": "verified"
+      }
+    ]
+  },
+  {
+    "name": "water pump",
+    "unit": "one unit",
+    "also": [],
+    "offers": [
+      {
+        "seller": "Demo Store A",
+        "sku": "DEMO-12A",
+        "grade": "Standard",
+        "unit": "one unit",
+        "priceCents": 11695,
+        "shippingCents": null,
+        "condition": "new",
+        "stock": "in",
+        "fit": "verified"
+      },
+      {
+        "seller": "Demo Store B",
+        "sku": "DEMO-12B",
+        "grade": "Economy",
+        "unit": "one unit",
+        "priceCents": 8595,
+        "shippingCents": 1495,
+        "condition": "new",
+        "stock": "in",
+        "fit": "verified"
+      },
+      {
+        "seller": "Demo Store C",
+        "sku": "DEMO-12C",
+        "grade": "Premium",
+        "unit": "one unit",
+        "priceCents": 15495,
+        "shippingCents": 0,
+        "condition": "new",
+        "stock": "in",
+        "fit": "verified"
+      },
+      {
+        "seller": "Demo Store D",
+        "sku": "DEMO-12D",
+        "grade": "Standard",
+        "unit": "one unit",
+        "priceCents": 13595,
+        "shippingCents": 995,
+        "condition": "new",
+        "stock": "in",
+        "fit": "verified"
+      },
+      {
+        "seller": "Demo Store E",
+        "sku": "DEMO-12E",
+        "grade": "Economy",
+        "unit": "unknown",
+        "priceCents": 6599,
+        "shippingCents": null,
+        "condition": "new",
+        "stock": "in",
+        "fit": "verified"
+      }
+    ]
+  },
+  {
+    "name": "radiator",
+    "unit": "one unit",
+    "also": [],
+    "offers": [
+      {
+        "seller": "Demo Store A",
+        "sku": "DEMO-13A",
+        "grade": "Standard",
+        "unit": "one unit",
+        "priceCents": 26699,
+        "shippingCents": null,
+        "condition": "new",
+        "stock": "in",
+        "fit": "verified"
+      },
+      {
+        "seller": "Demo Store B",
+        "sku": "DEMO-13B",
+        "grade": "Economy",
+        "unit": "one unit",
+        "priceCents": 19249,
+        "shippingCents": 1495,
+        "condition": "new",
+        "stock": "in",
+        "fit": "verified"
+      },
+      {
+        "seller": "Demo Store C",
+        "sku": "DEMO-13C",
+        "grade": "Premium",
+        "unit": "one unit",
+        "priceCents": 34799,
+        "shippingCents": 0,
+        "condition": "new",
+        "stock": "in",
+        "fit": "verified"
+      },
+      {
+        "seller": "Demo Store D",
+        "sku": "DEMO-13D",
+        "grade": "Standard",
+        "unit": "one unit",
+        "priceCents": 28095,
+        "shippingCents": 995,
+        "condition": "new",
+        "stock": "in",
+        "fit": "verified"
+      },
+      {
+        "seller": "Demo Store E",
+        "sku": "DEMO-13E",
+        "grade": "Economy",
+        "unit": "one unit",
+        "priceCents": 12699,
+        "shippingCents": null,
+        "condition": "new",
+        "stock": "out",
+        "fit": "verified"
+      }
+    ]
+  },
+  {
+    "name": "shock absorber",
+    "unit": "one shock",
+    "also": ["shock", "strut"],
+    "offers": [
+      {
+        "seller": "Demo Store A",
+        "sku": "DEMO-14A",
+        "grade": "Standard",
+        "unit": "one shock",
+        "priceCents": 10549,
+        "shippingCents": null,
+        "condition": "new",
+        "stock": "in",
+        "fit": "verified"
+      },
+      {
+        "seller": "Demo Store B",
+        "sku": "DEMO-14B",
+        "grade": "Economy",
+        "unit": "one shock",
+        "priceCents": 8395,
+        "shippingCents": 995,
+        "condition": "new",
+        "stock": "in",
+        "fit": "verified"
+      },
+      {
+        "seller": "Demo Store C",
+        "sku": "DEMO-14C",
+        "grade": "Premium",
+        "unit": "one shock",
+        "priceCents": 14095,
+        "shippingCents": 0,
+        "condition": "new",
+        "stock": "in",
+        "fit": "verified"
+      },
+      {
+        "seller": "Demo Store D",
+        "sku": "DEMO-14D",
+        "grade": "Standard",
+        "unit": "one shock",
+        "priceCents": 11299,
+        "shippingCents": null,
+        "condition": "new",
+        "stock": "in",
+        "fit": "verified"
+      },
+      {
+        "seller": "Demo Store E",
+        "sku": "DEMO-14E",
+        "grade": "Economy",
+        "unit": "one shock",
+        "priceCents": 5249,
+        "shippingCents": null,
+        "condition": "new",
+        "stock": "in",
+        "fit": "uncertain"
+      }
+    ]
+  },
+  {
+    "name": "coil spring",
+    "unit": "one spring",
+    "also": ["suspension spring"],
+    "offers": [
+      {
+        "seller": "Demo Store A",
+        "sku": "DEMO-15A",
+        "grade": "Standard",
+        "unit": "one spring",
+        "priceCents": 9199,
+        "shippingCents": null,
+        "condition": "new",
+        "stock": "in",
+        "fit": "verified"
+      },
+      {
+        "seller": "Demo Store B",
+        "sku": "DEMO-15B",
+        "grade": "Economy",
+        "unit": "one spring",
+        "priceCents": 6049,
+        "shippingCents": 995,
+        "condition": "new",
+        "stock": "in",
+        "fit": "verified"
+      },
+      {
+        "seller": "Demo Store C",
+        "sku": "DEMO-15C",
+        "grade": "Premium",
+        "unit": "one spring",
+        "priceCents": 12049,
+        "shippingCents": 0,
+        "condition": "new",
+        "stock": "in",
+        "fit": "verified"
+      },
+      {
+        "seller": "Demo Store D",
+        "sku": "DEMO-15D",
+        "grade": "Standard",
+        "unit": "one spring",
+        "priceCents": 10199,
+        "shippingCents": 995,
+        "condition": "new",
+        "stock": "in",
+        "fit": "verified"
+      },
+      {
+        "seller": "Demo Store E",
+        "sku": "DEMO-15E",
+        "grade": "Economy",
+        "unit": "one spring",
+        "priceCents": 4449,
+        "shippingCents": null,
+        "condition": "used",
+        "stock": "in",
+        "fit": "verified"
+      }
+    ]
+  },
+  {
+    "name": "control arm",
+    "unit": "one arm",
+    "also": [],
+    "offers": [
+      {
+        "seller": "Demo Store A",
+        "sku": "DEMO-16A",
+        "grade": "Standard",
+        "unit": "one arm",
+        "priceCents": 11895,
+        "shippingCents": null,
+        "condition": "new",
+        "stock": "in",
+        "fit": "verified"
+      },
+      {
+        "seller": "Demo Store B",
+        "sku": "DEMO-16B",
+        "grade": "Economy",
+        "unit": "one arm",
+        "priceCents": 9195,
+        "shippingCents": 1295,
+        "condition": "new",
+        "stock": "in",
+        "fit": "verified"
+      },
+      {
+        "seller": "Demo Store C",
+        "sku": "DEMO-16C",
+        "grade": "Premium",
+        "unit": "one arm",
+        "priceCents": 16149,
+        "shippingCents": 0,
+        "condition": "new",
+        "stock": "in",
+        "fit": "verified"
+      },
+      {
+        "seller": "Demo Store D",
+        "sku": "DEMO-16D",
+        "grade": "Standard",
+        "unit": "one arm",
+        "priceCents": 14195,
+        "shippingCents": 995,
+        "condition": "new",
+        "stock": "in",
+        "fit": "verified"
+      },
+      {
+        "seller": "Demo Store E",
+        "sku": "DEMO-16E",
+        "grade": "Economy",
+        "unit": "unknown",
+        "priceCents": 6649,
+        "shippingCents": null,
+        "condition": "new",
+        "stock": "in",
+        "fit": "verified"
+      }
+    ]
+  },
+  {
+    "name": "tie rod end",
+    "unit": "one end",
+    "also": ["tie rod", "outer tie rod end"],
+    "offers": [
+      {
+        "seller": "Demo Store A",
+        "sku": "DEMO-17A",
+        "grade": "Standard",
+        "unit": "one end",
+        "priceCents": 4449,
+        "shippingCents": null,
+        "condition": "new",
+        "stock": "in",
+        "fit": "verified"
+      },
+      {
+        "seller": "Demo Store B",
+        "sku": "DEMO-17B",
+        "grade": "Economy",
+        "unit": "one end",
+        "priceCents": 3299,
+        "shippingCents": 1495,
+        "condition": "new",
+        "stock": "in",
+        "fit": "verified"
+      },
+      {
+        "seller": "Demo Store C",
+        "sku": "DEMO-17C",
+        "grade": "Premium",
+        "unit": "one end",
+        "priceCents": 6149,
+        "shippingCents": 0,
+        "condition": "new",
+        "stock": "in",
+        "fit": "verified"
+      },
+      {
+        "seller": "Demo Store D",
+        "sku": "DEMO-17D",
+        "grade": "Standard",
+        "unit": "one end",
+        "priceCents": 5249,
+        "shippingCents": 995,
+        "condition": "new",
+        "stock": "in",
+        "fit": "verified"
+      },
+      {
+        "seller": "Demo Store E",
+        "sku": "DEMO-17E",
+        "grade": "Economy",
+        "unit": "one end",
+        "priceCents": 2395,
+        "shippingCents": null,
+        "condition": "new",
+        "stock": "out",
+        "fit": "verified"
+      }
+    ]
+  },
+  {
+    "name": "wheel bearing",
+    "unit": "one bearing",
+    "also": ["wheel hub bearing", "hub bearing"],
+    "offers": [
+      {
+        "seller": "Demo Store A",
+        "sku": "DEMO-18A",
+        "grade": "Standard",
+        "unit": "one bearing",
+        "priceCents": 10049,
+        "shippingCents": null,
+        "condition": "new",
+        "stock": "in",
+        "fit": "verified"
+      },
+      {
+        "seller": "Demo Store B",
+        "sku": "DEMO-18B",
+        "grade": "Economy",
+        "unit": "one bearing",
+        "priceCents": 7699,
+        "shippingCents": 1295,
+        "condition": "new",
+        "stock": "in",
+        "fit": "verified"
+      },
+      {
+        "seller": "Demo Store C",
+        "sku": "DEMO-18C",
+        "grade": "Premium",
+        "unit": "one bearing",
+        "priceCents": 13799,
+        "shippingCents": 0,
+        "condition": "new",
+        "stock": "in",
+        "fit": "verified"
+      },
+      {
+        "seller": "Demo Store D",
+        "sku": "DEMO-18D",
+        "grade": "Standard",
+        "unit": "one bearing",
+        "priceCents": 11299,
+        "shippingCents": 995,
+        "condition": "new",
+        "stock": "in",
+        "fit": "verified"
+      },
+      {
+        "seller": "Demo Store E",
+        "sku": "DEMO-18E",
+        "grade": "Economy",
+        "unit": "one bearing",
+        "priceCents": 5349,
+        "shippingCents": null,
+        "condition": "new",
+        "stock": "in",
+        "fit": "uncertain"
+      }
+    ]
+  },
+  {
+    "name": "oxygen sensor",
+    "unit": "one sensor",
+    "also": ["o2 sensor"],
+    "offers": [
+      {
+        "seller": "Demo Store A",
+        "sku": "DEMO-19A",
+        "grade": "Standard",
+        "unit": "one sensor",
+        "priceCents": 9695,
+        "shippingCents": null,
+        "condition": "new",
+        "stock": "in",
+        "fit": "verified"
+      },
+      {
+        "seller": "Demo Store B",
+        "sku": "DEMO-19B",
+        "grade": "Economy",
+        "unit": "one sensor",
+        "priceCents": 7149,
+        "shippingCents": 1495,
+        "condition": "new",
+        "stock": "in",
+        "fit": "verified"
+      },
+      {
+        "seller": "Demo Store C",
+        "sku": "DEMO-19C",
+        "grade": "Premium",
+        "unit": "one sensor",
+        "priceCents": 12795,
+        "shippingCents": 0,
+        "condition": "new",
+        "stock": "in",
+        "fit": "verified"
+      },
+      {
+        "seller": "Demo Store D",
+        "sku": "DEMO-19D",
+        "grade": "Standard",
+        "unit": "one sensor",
+        "priceCents": 10995,
+        "shippingCents": null,
+        "condition": "new",
+        "stock": "in",
+        "fit": "verified"
+      },
+      {
+        "seller": "Demo Store E",
+        "sku": "DEMO-19E",
+        "grade": "Economy",
+        "unit": "one sensor",
+        "priceCents": 4849,
+        "shippingCents": null,
+        "condition": "used",
+        "stock": "in",
+        "fit": "verified"
+      }
+    ]
+  },
+  {
+    "name": "catalytic converter",
+    "unit": "one unit",
+    "also": ["catalytic convertor"],
+    "offers": [
+      {
+        "seller": "Demo Store A",
+        "sku": "DEMO-20A",
+        "grade": "Standard",
+        "unit": "one unit",
+        "priceCents": 67595,
+        "shippingCents": null,
+        "condition": "new",
+        "stock": "in",
+        "fit": "verified"
+      },
+      {
+        "seller": "Demo Store B",
+        "sku": "DEMO-20B",
+        "grade": "Economy",
+        "unit": "one unit",
+        "priceCents": 50799,
+        "shippingCents": 1295,
+        "condition": "new",
+        "stock": "in",
+        "fit": "verified"
+      },
+      {
+        "seller": "Demo Store C",
+        "sku": "DEMO-20C",
+        "grade": "Premium",
+        "unit": "one unit",
+        "priceCents": 95795,
+        "shippingCents": 0,
+        "condition": "new",
+        "stock": "in",
+        "fit": "verified"
+      },
+      {
+        "seller": "Demo Store D",
+        "sku": "DEMO-20D",
+        "grade": "Standard",
+        "unit": "one unit",
+        "priceCents": 70849,
+        "shippingCents": null,
+        "condition": "new",
+        "stock": "in",
+        "fit": "verified"
+      },
+      {
+        "seller": "Demo Store E",
+        "sku": "DEMO-20E",
+        "grade": "Economy",
+        "unit": "unknown",
+        "priceCents": 34195,
+        "shippingCents": null,
+        "condition": "new",
+        "stock": "in",
+        "fit": "verified"
+      }
+    ]
+  },
+  {
+    "name": "muffler",
+    "unit": "one unit",
+    "also": [],
+    "offers": [
+      {
+        "seller": "Demo Store A",
+        "sku": "DEMO-21A",
+        "grade": "Standard",
+        "unit": "one unit",
+        "priceCents": 15499,
+        "shippingCents": null,
+        "condition": "new",
+        "stock": "in",
+        "fit": "verified"
+      },
+      {
+        "seller": "Demo Store B",
+        "sku": "DEMO-21B",
+        "grade": "Economy",
+        "unit": "one unit",
+        "priceCents": 12395,
+        "shippingCents": 1495,
+        "condition": "new",
+        "stock": "in",
+        "fit": "verified"
+      },
+      {
+        "seller": "Demo Store C",
+        "sku": "DEMO-21C",
+        "grade": "Premium",
+        "unit": "one unit",
+        "priceCents": 23095,
+        "shippingCents": 0,
+        "condition": "new",
+        "stock": "in",
+        "fit": "verified"
+      },
+      {
+        "seller": "Demo Store D",
+        "sku": "DEMO-21D",
+        "grade": "Standard",
+        "unit": "one unit",
+        "priceCents": 18549,
+        "shippingCents": null,
+        "condition": "new",
+        "stock": "in",
+        "fit": "verified"
+      },
+      {
+        "seller": "Demo Store E",
+        "sku": "DEMO-21E",
+        "grade": "Economy",
+        "unit": "one unit",
+        "priceCents": 8799,
+        "shippingCents": null,
+        "condition": "new",
+        "stock": "out",
+        "fit": "verified"
+      }
+    ]
+  },
+  {
+    "name": "oil filter",
+    "unit": "one filter",
+    "also": ["engine oil filter"],
+    "offers": [
+      {
+        "seller": "Demo Store A",
+        "sku": "DEMO-22A",
+        "grade": "Standard",
+        "unit": "one filter",
+        "priceCents": 1295,
+        "shippingCents": null,
+        "condition": "new",
+        "stock": "in",
+        "fit": "verified"
+      },
+      {
+        "seller": "Demo Store B",
+        "sku": "DEMO-22B",
+        "grade": "Economy",
+        "unit": "one filter",
+        "priceCents": 899,
+        "shippingCents": 995,
+        "condition": "new",
+        "stock": "in",
+        "fit": "verified"
+      },
+      {
+        "seller": "Demo Store C",
+        "sku": "DEMO-22C",
+        "grade": "Premium",
+        "unit": "one filter",
+        "priceCents": 1699,
+        "shippingCents": 0,
+        "condition": "new",
+        "stock": "in",
+        "fit": "verified"
+      },
+      {
+        "seller": "Demo Store D",
+        "sku": "DEMO-22D",
+        "grade": "Standard",
+        "unit": "one filter",
+        "priceCents": 1399,
+        "shippingCents": 995,
+        "condition": "new",
+        "stock": "in",
+        "fit": "verified"
+      },
+      {
+        "seller": "Demo Store E",
+        "sku": "DEMO-22E",
+        "grade": "Economy",
+        "unit": "one filter",
+        "priceCents": 699,
+        "shippingCents": null,
+        "condition": "new",
+        "stock": "in",
+        "fit": "uncertain"
+      }
+    ]
+  },
+  {
+    "name": "air filter",
+    "unit": "one filter",
+    "also": ["engine air filter"],
+    "offers": [
+      {
+        "seller": "Demo Store A",
+        "sku": "DEMO-23A",
+        "grade": "Standard",
+        "unit": "one filter",
+        "priceCents": 2449,
+        "shippingCents": null,
+        "condition": "new",
+        "stock": "in",
+        "fit": "verified"
+      },
+      {
+        "seller": "Demo Store B",
+        "sku": "DEMO-23B",
+        "grade": "Economy",
+        "unit": "one filter",
+        "priceCents": 1895,
+        "shippingCents": 995,
+        "condition": "new",
+        "stock": "in",
+        "fit": "verified"
+      },
+      {
+        "seller": "Demo Store C",
+        "sku": "DEMO-23C",
+        "grade": "Premium",
+        "unit": "one filter",
+        "priceCents": 3649,
+        "shippingCents": 0,
+        "condition": "new",
+        "stock": "in",
+        "fit": "verified"
+      },
+      {
+        "seller": "Demo Store D",
+        "sku": "DEMO-23D",
+        "grade": "Standard",
+        "unit": "one filter",
+        "priceCents": 2995,
+        "shippingCents": 995,
+        "condition": "new",
+        "stock": "in",
+        "fit": "verified"
+      },
+      {
+        "seller": "Demo Store E",
+        "sku": "DEMO-23E",
+        "grade": "Economy",
+        "unit": "one filter",
+        "priceCents": 1299,
+        "shippingCents": null,
+        "condition": "used",
+        "stock": "in",
+        "fit": "verified"
+      }
+    ]
+  },
+  {
+    "name": "cabin filter",
+    "unit": "one filter",
+    "also": ["cabin air filter"],
+    "offers": [
+      {
+        "seller": "Demo Store A",
+        "sku": "DEMO-24A",
+        "grade": "Standard",
+        "unit": "one filter",
+        "priceCents": 2749,
+        "shippingCents": null,
+        "condition": "new",
+        "stock": "in",
+        "fit": "verified"
+      },
+      {
+        "seller": "Demo Store B",
+        "sku": "DEMO-24B",
+        "grade": "Economy",
+        "unit": "one filter",
+        "priceCents": 2199,
+        "shippingCents": 1495,
+        "condition": "new",
+        "stock": "in",
+        "fit": "verified"
+      },
+      {
+        "seller": "Demo Store C",
+        "sku": "DEMO-24C",
+        "grade": "Premium",
+        "unit": "one filter",
+        "priceCents": 4049,
+        "shippingCents": 0,
+        "condition": "new",
+        "stock": "in",
+        "fit": "verified"
+      },
+      {
+        "seller": "Demo Store D",
+        "sku": "DEMO-24D",
+        "grade": "Standard",
+        "unit": "one filter",
+        "priceCents": 3349,
+        "shippingCents": 995,
+        "condition": "new",
+        "stock": "in",
+        "fit": "verified"
+      },
+      {
+        "seller": "Demo Store E",
+        "sku": "DEMO-24E",
+        "grade": "Economy",
+        "unit": "unknown",
+        "priceCents": 1549,
+        "shippingCents": null,
+        "condition": "new",
+        "stock": "in",
+        "fit": "verified"
+      }
+    ]
+  },
+  {
+    "name": "wiper blades",
+    "unit": "pair",
+    "also": ["wipers", "windshield wipers"],
+    "offers": [
+      {
+        "seller": "Demo Store A",
+        "sku": "DEMO-25A",
+        "grade": "Standard",
+        "unit": "pair",
+        "priceCents": 3549,
+        "shippingCents": null,
+        "condition": "new",
+        "stock": "in",
+        "fit": "verified"
+      },
+      {
+        "seller": "Demo Store B",
+        "sku": "DEMO-25B",
+        "grade": "Economy",
+        "unit": "pair",
+        "priceCents": 2899,
+        "shippingCents": 1295,
+        "condition": "new",
+        "stock": "in",
+        "fit": "verified"
+      },
+      {
+        "seller": "Demo Store C",
+        "sku": "DEMO-25C",
+        "grade": "Premium",
+        "unit": "pair",
+        "priceCents": 5099,
+        "shippingCents": 0,
+        "condition": "new",
+        "stock": "in",
+        "fit": "verified"
+      },
+      {
+        "seller": "Demo Store D",
+        "sku": "DEMO-25D",
+        "grade": "Standard",
+        "unit": "pair",
+        "priceCents": 4349,
+        "shippingCents": 995,
+        "condition": "new",
+        "stock": "in",
+        "fit": "verified"
+      },
+      {
+        "seller": "Demo Store E",
+        "sku": "DEMO-25E",
+        "grade": "Economy",
+        "unit": "pair",
+        "priceCents": 2095,
+        "shippingCents": null,
+        "condition": "new",
+        "stock": "out",
+        "fit": "verified"
+      }
+    ]
+  },
+  {
+    "name": "tire",
+    "unit": "one tire",
+    "also": ["all-season tire", "winter tire", "all-weather tire"],
+    "offers": [
+      {
+        "seller": "Demo Store A",
+        "sku": "DEMO-26A",
+        "grade": "Standard",
+        "unit": "one tire",
+        "priceCents": 19699,
+        "shippingCents": null,
+        "condition": "new",
+        "stock": "in",
+        "fit": "verified"
+      },
+      {
+        "seller": "Demo Store B",
+        "sku": "DEMO-26B",
+        "grade": "Economy",
+        "unit": "one tire",
+        "priceCents": 14499,
+        "shippingCents": 1495,
+        "condition": "new",
+        "stock": "in",
+        "fit": "verified"
+      },
+      {
+        "seller": "Demo Store C",
+        "sku": "DEMO-26C",
+        "grade": "Premium",
+        "unit": "one tire",
+        "priceCents": 25499,
+        "shippingCents": 0,
+        "condition": "new",
+        "stock": "in",
+        "fit": "verified"
+      },
+      {
+        "seller": "Demo Store D",
+        "sku": "DEMO-26D",
+        "grade": "Standard",
+        "unit": "one tire",
+        "priceCents": 20999,
+        "shippingCents": null,
+        "condition": "new",
+        "stock": "in",
+        "fit": "verified"
+      },
+      {
+        "seller": "Demo Store E",
+        "sku": "DEMO-26E",
+        "grade": "Economy",
+        "unit": "one tire",
+        "priceCents": 9795,
+        "shippingCents": null,
+        "condition": "new",
+        "stock": "in",
+        "fit": "uncertain"
+      }
+    ]
+  },
+  {
+    "name": "fuel pump",
+    "unit": "one unit",
+    "also": [],
+    "offers": [
+      {
+        "seller": "Demo Store A",
+        "sku": "DEMO-27A",
+        "grade": "Standard",
+        "unit": "one unit",
+        "priceCents": 29999,
+        "shippingCents": null,
+        "condition": "new",
+        "stock": "in",
+        "fit": "verified"
+      },
+      {
+        "seller": "Demo Store B",
+        "sku": "DEMO-27B",
+        "grade": "Economy",
+        "unit": "one unit",
+        "priceCents": 22249,
+        "shippingCents": 995,
+        "condition": "new",
+        "stock": "in",
+        "fit": "verified"
+      },
+      {
+        "seller": "Demo Store C",
+        "sku": "DEMO-27C",
+        "grade": "Premium",
+        "unit": "one unit",
+        "priceCents": 38295,
+        "shippingCents": 0,
+        "condition": "new",
+        "stock": "in",
+        "fit": "verified"
+      },
+      {
+        "seller": "Demo Store D",
+        "sku": "DEMO-27D",
+        "grade": "Standard",
+        "unit": "one unit",
+        "priceCents": 32495,
+        "shippingCents": null,
+        "condition": "new",
+        "stock": "in",
+        "fit": "verified"
+      },
+      {
+        "seller": "Demo Store E",
+        "sku": "DEMO-27E",
+        "grade": "Economy",
+        "unit": "one unit",
+        "priceCents": 15399,
+        "shippingCents": null,
+        "condition": "used",
+        "stock": "in",
+        "fit": "verified"
+      }
+    ]
+  }
+]

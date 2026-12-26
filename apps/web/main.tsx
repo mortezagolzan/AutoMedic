@@ -3,13 +3,14 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { answer, draft as part, type Answer } from "../../packages/contracts";
 import { urgent, emergency } from "../../packages/policy";
 import { Icon, SceneCard } from "../../visualization/viewer";
+import { PriceCard } from "./prices";
 import "./style.css";
 
 const examples = [
   "I hear a grinding noise when I brake",
   "My car is overheating",
   "What does a thermostat do?",
-  "My steering wheel shakes on the highway",
+  "How much are brake pads for a 2017 Elantra?",
 ];
 const base = import.meta.env.VITE_API_BASE_URL;
 const api = base === "/" ? window.location.origin : base?.replace(/\/$/, "");
@@ -370,7 +371,8 @@ function Chat() {
                 <h1>What’s happening with your car?</h1>
                 <p>
                   Describe a noise, smell, warning light or shake. AutoMedic
-                  explains the likely causes and shows you the parts.
+                  explains the likely causes, shows you the parts and compares
+                  example prices.
                 </p>
               </section>
             )}
@@ -415,6 +417,8 @@ function Chat() {
                             </a>
                           ) : b.type === "scene" ? (
                             <SceneCard key={j} scene={b.scene} />
+                          ) : b.type === "offers" ? (
+                            <PriceCard key={j} offers={b.offers} />
                           ) : b.type === "note" ? (
                             <div key={j} className="source note">
                               <b>{b.note.title}</b>

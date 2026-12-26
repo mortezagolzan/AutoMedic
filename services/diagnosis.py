@@ -31,9 +31,9 @@ from services.common import (
     uid,
 )
 from services.mcp import tools
-from services.policy import named, part, problem
+from services.policy import missing, named, part, problem, wants_prices
 from services.store import Store, StoreError
-from services.vehicles import makers, recognize, related, show, vin_check
+from services.vehicles import recognize, related, vin_check
 from services.writer import write
 
 app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
@@ -49,7 +49,9 @@ async def unavailable(request, exc):
 
 
 FIRST_RECALL_YEAR = 2008
-COMMERCE = re.compile(r"\b(?:prices?|shop|booking|buy|cost|parts?)\b", re.IGNORECASE)
+COMMERCE = re.compile(
+    r"\b(?:prices?|how much|shop|booking|buy|costs?|parts?)\b", re.IGNORECASE
+)
 calls = TypeAdapter(Send | Control)
 
 
@@ -131,20 +133,6 @@ async def lookup(bulletin, recall, required=False):
     return item, found
 
 
-def missing(facts):
-    """The one question that would let a recall check go ahead."""
-    if facts.model and not facts.make:
-        makes = " or ".join(show(m) for m in makers(facts.model))
-        year = "" if facts.year else " And what year is it?"
-        return f"Which make is your {facts.model}: {makes}?{year}"
-    if facts.make and not facts.model:
-        year = "" if facts.year else " and year"
-        return f"Which {facts.make} model{year} do you have?"
-    if facts.model:
-        return f"What model year is your {facts.model}?"
-    return "Which make, model and year is your vehicle? Please ask about one at a time."
-
-
 def matching(facts, found):
     """A brake question lists brake recalls and only counts the others."""
     if not found:
@@ -208,7 +196,7 @@ def general(text, facts, finding, asking):
         if not asking and not gap and COMMERCE.search(text):
             finding["mechanicQuestion"] = ""
             finding["unknowns"] = [
-                "Prices, shops and appointments are not available in this demo. I can help with car problems."
+                "Name the part you want to buy, and I can show example prices and links to stores. Repair shops and appointments are not available in this demo."
             ]
         elif not asking and not gap and (component := named(text)):
             finding["mechanicQuestion"] = ""
@@ -322,6 +310,7 @@ async def converse(asked, recall, source, found, steps, emit=None):
         "unknowns": [],
         "mechanicQuestion": "",
         "componentIds": written.show,
+        "prices": written.prices,
         "notes": notes,
         "recalls": [r.model_dump() for r in cards],
         "sources": [source.model_dump()] if source and facts.engine else [],
@@ -431,7 +420,20 @@ async def assess(msg, emit=None):
         finding["unknowns"] += caveats
     if not finding["sources"]:
         finding = general(msg.parts[0].data.text, facts, finding, asking)
-    if component := part(msg.parts[0].data.text):
+    history = msg.parts[0].data.history
+    if (
+        not finding["sources"]
+        and not asking
+        and (prices := wants_prices(msg.parts[0].data.text, history))
+    ):
+        finding.pop("guidance", None)
+        finding["mechanicQuestion"] = ""
+        finding["componentIds"] = []
+        finding["prices"] = prices
+        finding["unknowns"] = [
+            f"I can compare example prices and link to real stores for: {', '.join(prices)}."
+        ]
+    elif component := part(msg.parts[0].data.text):
         finding["componentIds"] = [component]
         if re.match(r"\s*(?:where|show)\b", msg.parts[0].data.text, re.IGNORECASE):
             # They only want to see the part, not a list of faults.
