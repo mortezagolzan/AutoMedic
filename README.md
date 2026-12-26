@@ -64,11 +64,11 @@ Unknown shipping is shown as unknown, and there is no installed total. A part th
 
 ## Repair shops
 
-Ask **Can you find me a mechanic?** The chat asks for the city, or uses the one already mentioned, and lists up to six shops, closest to the city centre first.
+Ask **Can you find me a mechanic?** The chat asks for the city, or uses the one already mentioned, and lists up to six shops. They are sorted from the driver if they shared their location, or else from the city centre.
 
 - **The shops are real.** They come from [OpenStreetMap](https://www.openstreetmap.org/copyright) (© OpenStreetMap contributors, [ODbL](https://opendatacommons.org/licenses/odbl/1-0/)) and are stored in [data/shops.json](data/shops.json), which stays under that licence. AutoMedic does not rate or check them, and the card shows the date of the data.
 - **17 cities are covered** ([list](data/cities.json)). Any other place gets a map search link. `python -m ingest.shops data/shops.json` refreshes the list. It keeps shops with a phone number or website and leaves out glass, body and detailing businesses.
-- **Location is optional.** When the city is missing, the browser asks to share the location. The page turns it into the nearest listed city itself and sends only that name. A driver who says no types the city.
+- **Location is optional.** When the city is missing, the browser asks to share the location. The page rounds it to about 100 m and sends it only to our own server, which uses it once to sort the shops. It is not stored, written to a log or given to the AI. A driver who says no types the city.
 - The AI names only the city. The [Shops agent](services/shops.py) and our code build the list, and the AI never sees it. The first time a message describes danger, no list is shown.
 
 There are no appointments yet, and a listing does not mean that a shop is open.

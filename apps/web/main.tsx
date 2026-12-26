@@ -3,7 +3,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { answer, draft as part, type Answer } from "../../packages/contracts";
 import { urgent, emergency } from "../../packages/policy";
 import { Icon, SceneCard } from "../../visualization/viewer";
-import { findCity } from "./locate";
+import { findSpot, type Spot } from "./locate";
 import { PriceCard } from "./prices";
 import { ShopCard } from "./shops";
 import "./style.css";
@@ -230,6 +230,7 @@ function Chat() {
     retry.current = null;
     const old = token.current;
     token.current = "";
+    near.current = undefined;
     setDraft("");
     setHistory([]);
     setStatus("");
@@ -251,6 +252,8 @@ function Chat() {
   // can always type the city instead, and typing or a new chat wins over a late answer.
   const [place, setPlace] = useState("");
   const typedText = useRef("");
+  // Kept only on this page, until a new chat. It sorts the shop list.
+  const near = useRef<Spot["near"]>(undefined);
   typedText.current = draft;
   const latest = history.at(-1)?.reply;
   const current = useRef(latest);
@@ -259,18 +262,19 @@ function Chat() {
     const asked = latest;
     setPlace("Finding your city…");
     let note = "";
-    let city: string | undefined;
+    let spot: Spot | undefined;
     try {
-      city = await findCity();
-      if (!city) note = "You seem to be outside our cities. Please type yours.";
+      spot = await findSpot();
+      if (!spot) note = "You seem to be outside our cities. Please type yours.";
     } catch {
       note = "Location is not available. Please type your city.";
     }
     if (current.current !== asked) return;
     setPlace(note);
-    if (city && !typedText.current.trim()) {
+    if (spot && !typedText.current.trim()) {
       setPlace("");
-      void send(`I’m in ${city}`);
+      near.current = spot.near;
+      void send(`I’m in ${spot.city}`);
     }
   }
   useEffect(() => {
@@ -314,7 +318,12 @@ function Chat() {
           Accept: "text/event-stream, application/json",
           Authorization: "Bearer " + token.current,
         },
-        body: JSON.stringify({ turnId, text: question, locale: "en-CA" }),
+        body: JSON.stringify({
+          turnId,
+          text: question,
+          locale: "en-CA",
+          near: near.current,
+        }),
         signal: patience(45000),
       });
       if (!r.ok) {
@@ -531,7 +540,7 @@ function Chat() {
                               </button>
                               <span role="status">
                                 {place ||
-                                  "Only the city name is sent, never your exact location."}
+                                  "Used only to find the shops closest to you. It is not saved or sent to the AI."}
                               </span>
                             </div>
                           )}

@@ -14,7 +14,7 @@ import httpx
 
 from services.common import (
     CATALOGUE,
-    MAP,
+    CITIES,
     MOST_PARTS,
     SCENES,
     TLS,
@@ -170,7 +170,7 @@ RULES = RULES.replace(
     "\n".join(f"- {a.replace('_', ' ')}: {', '.join(p)}" for a, p in LIBRARY.items()),
 )
 RULES = RULES.replace("@PARTS", ", ".join(CATALOGUE)).replace(
-    "@TOWNS", ", ".join(city["name"] for city in MAP["cities"])
+    "@TOWNS", ", ".join(city["name"] for city in CITIES)
 )
 # Groq cannot stream its strict JSON output, so the reply is labelled text checked here.
 LAYOUT = re.compile(

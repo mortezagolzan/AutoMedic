@@ -1,5 +1,6 @@
 """The Shops agent, its map listings and when they may be shown."""
 
+import json
 import re
 from uuid import uuid4
 
@@ -7,11 +8,25 @@ import httpx
 import pytest
 from pydantic import ValidationError
 
-from ingest.shops import choose, phone, website
+from ingest import shops as shops_import
+from ingest.shops import build, phone, website
 from services import a2a
-from services.common import MAP, MAP_SEARCH, REVISION, SHOP_TOOL, Shop, Shops
+from services.common import (
+    CITIES,
+    MAP_SEARCH,
+    REVISION,
+    SHOP_TOOL,
+    Answer,
+    Facts,
+    Shop,
+    Shops,
+    Text,
+    Turn,
+)
+from services.coordinator import remember
 from services.launch import stack
 from services.policy import town, wants_shop
+from services.shops import FILE, closest
 from services.writer import RULES, parse
 from tests.test_recalls import ask, words
 from tests.test_writer import GOOD, running
@@ -43,46 +58,112 @@ def lists(answer):
 
 
 def test_A16_the_listings_are_real_dated_and_credited():
-    assert MAP["licence"] == "ODbL 1.0"
-    assert "OpenStreetMap" in MAP["attribution"]
-    assert re.fullmatch(r"\d{4}-\d{2}-\d{2}", MAP["dataDate"])
-    for city in MAP["cities"]:
-        shops = [Shop(**s) for s in city["shops"]]
+    assert FILE["licence"] == "ODbL 1.0"
+    assert "OpenStreetMap" in FILE["attribution"]
+    assert re.fullmatch(r"\d{4}-\d{2}-\d{2}", FILE["dataDate"])
+    for city in CITIES:
+        shops = closest((city["lat"], city["lon"]))
         assert shops, city["name"]
         assert all(s.phone or s.website for s in shops)
-        assert shops == sorted(shops, key=lambda s: s.km)
         assert town(city["name"]) is city
         assert city["name"] in RULES
 
 
 def test_the_import_keeps_only_shops_a_driver_can_reach():
-    def item(n, name, lat=43.65, **tags):
+    def item(n, name, **tags):
         return {
             "type": "node",
             "id": n,
-            "lat": lat,
+            "lat": 43.65,
             "lon": -79.38,
             "tags": {"name": name, "phone": "+1 416 555 0123"} | tags,
         }
 
-    found = choose(
+    good = item(1, "Near Garage")
+    text = build(
         [
-            item(1, "Far Garage", 43.70),
-            item(2, "Near Garage"),
-            item(3, "Near Garage", 43.69),
+            good,
+            # Two cities can both find the same shop.
+            good,
             item(4, "No Contact", phone=""),
             item(5, "Speedy Glass"),
-            item(6, "Trusty Auto", 43.68),
+            item(6, "Trusty Auto"),
             item(7, "Closed Garage", **{"disused:shop": "car_repair"}),
         ],
-        43.65,
-        -79.38,
+        "2026-12-26",
     )
-    assert [s["name"] for s in found] == ["Near Garage", "Trusty Auto", "Far Garage"]
+    found = json.loads(text)["shops"]
+    assert [s["name"] for s in found] == ["Near Garage", "Trusty Auto"]
     assert found[0]["phone"] == "416-555-0123"
     assert phone("12345") is None
     assert website("javascript:alert(1)") is None
     assert website("shop.example.ca") == "https://shop.example.ca"
+
+
+def test_the_import_goes_back_for_a_busy_city(tmp_path, monkeypatch):
+    asked, target = [], tmp_path / "shops.json"
+    data = {"elements": [], "osm3s": {"timestamp_osm_base": "2026-12-26T00:00:00Z"}}
+
+    def fetch(web, city):
+        asked.append(city["name"])
+        return data if asked.count(city["name"]) > 1 or city != CITIES[0] else None
+
+    monkeypatch.setattr(shops_import, "fetch", fetch)
+    monkeypatch.setattr(shops_import.time, "sleep", lambda s: None)
+    shops_import.main(target)
+    assert asked == [c["name"] for c in CITIES] + [CITIES[0]["name"]]
+    assert json.loads(target.read_text())["dataDate"] == "2026-12-26"
+    # If a city never answers, the old file stays as it is.
+    monkeypatch.setattr(shops_import, "fetch", lambda web, city: None)
+    with pytest.raises(SystemExit):
+        shops_import.main(target)
+    assert "2026-12-26" in target.read_text()
+
+
+def test_a_shared_location_sorts_by_distance_from_the_driver(chat):
+    config, groq, says = chat
+    says(shops="Toronto")
+    scarborough = {"lat": 43.773, "lon": -79.258}
+
+    def found(near):
+        with httpx.Client(base_url=config["url"], trust_env=False) as client:
+            token = client.post("/v1/sessions").json()["token"]
+            turn = {
+                "turnId": str(uuid4()),
+                "text": "find a mechanic in Toronto",
+                "locale": "en-CA",
+            }
+            answer = client.post(
+                "/v1/chat",
+                json=turn | ({"near": near} if near else {}),
+                headers={"Authorization": "Bearer " + token},
+            )
+            return answer
+
+    (centre,) = lists(found(None).json())
+    (near,) = lists(found(scarborough).json())
+    assert (centre["measuredFrom"], near["measuredFrom"]) == ("centre", "driver")
+    here = (scarborough["lat"], scarborough["lon"])
+    assert [s["id"] for s in near["shops"]] == [s.id for s in closest(here)]
+    assert near["shops"] != centre["shops"]
+    assert near["shops"][0]["km"] < 5
+    # The AI never learns where the driver is.
+    assert "43.77" not in groq.sent() and "79.25" not in groq.sent()
+    # Someone in Halifax who asks about Toronto gets Toronto, from its centre.
+    (away,) = lists(found({"lat": 44.65, "lon": -63.57}).json())
+    assert away["shops"] == centre["shops"]
+    assert found({"lat": 0, "lon": 0}).status_code == 400
+
+
+def test_a_location_is_never_stored():
+    turn = Turn(
+        turnId=uuid4(),
+        text="hi",
+        locale="en-CA",
+        near={"lat": 43.773, "lon": -79.258},
+    )
+    answer = Answer(turnId=turn.turnId, status="completed", blocks=[Text(text="Hi.")])
+    assert "43.77" not in remember(Facts(), [], turn, answer)
 
 
 def test_city_names_are_understood():
@@ -217,7 +298,7 @@ def test_backup_without_the_model():
             "jsonrpc": "2.0",
             "id": 1,
             "method": "tools/call",
-            "params": {"name": SHOP_TOOL, "arguments": {"city": "Toronto"}},
+            "params": {"name": SHOP_TOOL, "arguments": {"place": {"city": "Toronto"}}},
         }
         registry = {
             "Accept": "application/json, text/event-stream",

@@ -343,7 +343,8 @@ async def shop(state: State):
 
 
 async def locate(state: State):
-    rpc = shops_message(state["turn"].turnId, state["context"], state["shops"])
+    turn = state["turn"]
+    rpc = shops_message(turn.turnId, state["context"], state["shops"], turn.near)
     places = await consult(
         "Shops agent (A2A)",
         finder,

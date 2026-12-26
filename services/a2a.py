@@ -20,7 +20,6 @@ from services.common import (
     SHOW_SKILL,
     SKILL,
     TLS,
-    City,
     Component,
     Facts,
     Finding,
@@ -28,6 +27,7 @@ from services.common import (
     Name,
     PartName,
     PartsResult,
+    Place,
     SceneResult,
     ShopsResult,
     Strict,
@@ -182,7 +182,7 @@ class PartsMessage(Message):
 
 class ShopsData(Strict):
     skill: Literal["find-shops"] = SHOPS_SKILL
-    city: City
+    place: Place
 
 
 class ShopsPart(Strict):
@@ -359,8 +359,10 @@ def parts_message(turn, context, parts, facts):
     return message(Compare, turn, context, {"parts": parts, **car})
 
 
-def shops_message(turn, context, city):
-    return message(FindShops, turn, context, {"city": city})
+def shops_message(turn, context, city, near=None):
+    return message(
+        FindShops, turn, context, {"place": Place(city=city, near=near).model_dump()}
+    )
 
 
 class AgentClient:

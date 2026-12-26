@@ -1,7 +1,7 @@
 import re
 import unicodedata
 
-from services.common import CATALOGUE, MAP, MOST_PARTS, NOTES, SCENES, Facts
+from services.common import CATALOGUE, CITIES, MOST_PARTS, NOTES, SCENES, Facts
 from services.vehicles import YEARS, makers, recognize, related, show, spelled
 
 EMERGENCY = "Stop as safely as possible. Avoid further driving. If you are in immediate danger, call 911 in Canada as soon as it is safe to do so. Arrange roadside assistance or a tow."
@@ -100,11 +100,7 @@ def plain(name):
     return " ".join(re.sub(r"\b(?:saint|ste?)\b", "st", name).split())
 
 
-TOWNS = {
-    plain(name): city
-    for city in MAP["cities"]
-    for name in (city["name"], *city["also"])
-}
+TOWNS = {plain(name): city for city in CITIES for name in (city["name"], *city["also"])}
 TOWN = re.compile(
     r"\b(" + "|".join(sorted(map(re.escape, TOWNS), key=len, reverse=True)) + r")\b"
 )

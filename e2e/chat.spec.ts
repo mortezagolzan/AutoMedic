@@ -539,7 +539,7 @@ test("The browser tab shows the AutoMedic logo", async ({ page }) => {
 
 // Mississauga, a village far from every listed city, and a driver who says no.
 for (const [name, where, expected] of [
-  ["allowed", { latitude: 43.6, longitude: -79.65 }, "Mississauga"],
+  ["allowed", { latitude: 43.60123, longitude: -79.65087 }, "Mississauga"],
   ["far away", { latitude: 55.1, longitude: -105.3 }, "outside our cities"],
   ["blocked", undefined, "Please type your city"],
 ] as const)
@@ -561,7 +561,13 @@ for (const [name, where, expected] of [
     if (name === "allowed") {
       // Nothing to type: the city is sent for the driver, in plain sight.
       await expect(page.getByText(`I’m in ${expected}`)).toBeVisible();
-      await expect(card).toContainText(expected);
+      await expect(card).toContainText("Repair shops near you");
+      await expect(card).toContainText("From you");
+      const km = await card
+        .locator("tbody td:last-child")
+        .evaluateAll((cells) => cells.map((c) => parseFloat(c.textContent!)));
+      expect(km.length).toBeGreaterThan(0);
+      expect(km).toEqual([...km].sort((a, b) => a - b));
     } else {
       await expect(page.getByText(expected)).toBeVisible();
       await input.fill("Toronto");
@@ -571,6 +577,11 @@ for (const [name, where, expected] of [
     await expect(page.getByRole("button", { name: /my location/ })).toHaveCount(
       0,
     );
-    // The position itself never leaves the page.
-    for (const text of sent) expect(text).not.toMatch(/43\.6|79\.65|55\.1/);
+    // Only our own chat gets the position, rounded, and only if there is a city to use.
+    const told = sent.filter((text) => /43\.6|79\.65|55\.1/.test(text));
+    expect(told).toHaveLength(name === "allowed" ? 1 : 0);
+    for (const text of told) {
+      expect(new URL(text.split("{")[0]).pathname).toBe("/v1/chat");
+      expect(text).toContain('"near":{"lat":43.601,"lon":-79.651}');
+    }
   });

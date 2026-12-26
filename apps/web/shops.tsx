@@ -2,6 +2,7 @@ import type { Shops } from "../../packages/contracts";
 
 /** Real repair shops from public map data. AutoMedic does not rate or check them. */
 export function ShopCard({ found }: { found: Shops }) {
+  const near = found.measuredFrom === "driver";
   return (
     <section className="prices shops" aria-label="Repair shops">
       <p className="sample">
@@ -16,14 +17,16 @@ export function ShopCard({ found }: { found: Shops }) {
         {found.shops.length > 0 && (
           <table>
             <caption>
-              <b>Repair shops in {found.city}</b> closest to the city centre
-              first
+              <b>Repair shops {near ? "near you" : `in ${found.city}`}</b>{" "}
+              {near
+                ? "closest to you first"
+                : "closest to the city centre first"}
             </caption>
             <thead>
               <tr>
                 <th scope="col">Shop</th>
                 <th scope="col">Phone</th>
-                <th scope="col">From centre</th>
+                <th scope="col">{near ? "From you" : "From centre"}</th>
               </tr>
             </thead>
             <tbody>

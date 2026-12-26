@@ -180,6 +180,7 @@ export type Quotes = z.infer<typeof quotes>;
 const cityName = z.string().regex(/^\p{L}[\p{L}\p{N}_ .,'’-]{1,59}$/u);
 export const shops = z.strictObject({
   city: cityName,
+  measuredFrom: z.enum(["centre", "driver"]),
   shops: z
     .array(
       z.strictObject({
@@ -253,7 +254,12 @@ export const turn = z.strictObject({
   turnId: id,
   text: z.string().trim().min(1).max(1000),
   locale: z.literal("en-CA"),
-  city: z.string().max(80).optional(),
+  near: z
+    .strictObject({
+      lat: z.number().min(41).max(84),
+      lon: z.number().min(-142).max(-52),
+    })
+    .optional(),
 });
 export const block = z.discriminatedUnion("type", [
   z.strictObject({ type: z.literal("text"), text: z.string() }),

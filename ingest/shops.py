@@ -1,31 +1,29 @@
-"""Build data/shops.json: car repair shops in a few Canadian cities, from OpenStreetMap."""
+"""Build data/shops.json: car repair shops around Canadian cities, from OpenStreetMap."""
 
 import json
 import math
 import re
 import sys
 import time
-from datetime import UTC, datetime
 from pathlib import Path
 
 import httpx
 
-API = "https://overpass-api.de/api/interpreter"
-# Written by hand. Distances are measured from these centres. The page reads it too.
+# Free public servers. The second is asked only if the first one is busy.
+SERVERS = (
+    "https://overpass-api.de/api/interpreter",
+    "https://overpass.private.coffee/api/interpreter",
+)
+# Written by hand. The app and the page read it too.
 CITIES = json.loads((Path(__file__).parents[1] / "data/cities.json").read_text())
-RADIUS = 12_000
+# Kilometres from the centre to each side of the square we ask for.
+REACH = 20
+ROUNDS = 6
 # The map tags these as car repair too, but they do not fix brakes or engines.
 OTHER = re.compile(
     r"glass|collision|body|carross|detail|esth[eé]ti|upholster|\btint|vitre|audio|wash|\brust",
     re.IGNORECASE,
 )
-MOST = 12
-
-
-def distance(lat, lon, there, here):
-    """Straight line, in kilometres."""
-    x = math.radians(here - lon) * math.cos(math.radians((lat + there) / 2))
-    return round(6371 * math.hypot(math.radians(there - lat), x), 1)
 
 
 def phone(text):
@@ -44,7 +42,7 @@ def website(text):
     return text if good and len(text) <= 200 else None
 
 
-def shop(item, lat, lon):
+def shop(item):
     """One listing, or None if a driver could not reach or find it."""
     tags, at = item["tags"], item.get("center") or item
     name = " ".join(tags.get("name", "").split())
@@ -57,7 +55,8 @@ def shop(item, lat, lon):
         "address": street if tags.get("addr:street") else None,
         "phone": phone(tags.get("phone") or tags.get("contact:phone")),
         "website": website(tags.get("website") or tags.get("contact:website")),
-        "km": distance(lat, lon, at["lat"], at["lon"]),
+        "lat": round(at["lat"], 4),
+        "lon": round(at["lon"], 4),
     }
     closed = any(k.startswith(("disused", "abandoned")) for k in tags)
     if (
@@ -70,60 +69,60 @@ def shop(item, lat, lon):
     return {k: v for k, v in found.items() if v is not None}
 
 
-def choose(items, lat, lon):
-    """The closest listings with a way to contact them, each name once."""
-    found = sorted(
-        filter(None, (shop(i, lat, lon) for i in items)),
-        key=lambda s: (s["km"], s["id"]),
+def build(items, dated):
+    """The file's text, with one shop on each line so that changes are easy to read."""
+    found = {s["id"]: s for s in filter(None, map(shop, items))}
+    head = {
+        "source": "OpenStreetMap",
+        "licence": "ODbL 1.0",
+        "attribution": "© OpenStreetMap contributors",
+        "url": "https://www.openstreetmap.org/copyright",
+        "dataDate": dated,
+    }
+    lines = [json.dumps(found[i], ensure_ascii=False) for i in sorted(found)]
+    start = json.dumps(head, ensure_ascii=False, indent=2).removesuffix("\n}")
+    return start + ',\n  "shops": [\n    ' + ",\n    ".join(lines) + "\n  ]\n}\n"
+
+
+def fetch(web, city):
+    """The city's listings, or None if both servers are busy."""
+    lat, lon = city["lat"], city["lon"]
+    up, across = REACH / 111.2, REACH / (111.2 * math.cos(math.radians(lat)))
+    # A square is much less work for the server than a circle.
+    square = f"{lat - up:.4f},{lon - across:.4f},{lat + up:.4f},{lon + across:.4f}"
+    query = (
+        f'[out:json][timeout:60];nwr["shop"="car_repair"]["name"]({square});'
+        "out tags center;"
     )
-    first = {}
-    for listing in found:
-        first.setdefault(listing["name"].lower(), listing)
-    return list(first.values())[:MOST]
+    for server in SERVERS:
+        try:
+            reply = web.post(server, data={"data": query})
+            # A remark means that the server stopped before it was done.
+            if reply.status_code == 200 and "remark" not in reply.json():
+                return reply.json()
+        except httpx.TransportError:
+            pass
+    return None
 
 
 def main(target):
-    cities, dated = [], None
-    with httpx.Client(timeout=90, headers={"User-Agent": "shop-list-import/1"}) as web:
-        for city in CITIES:
-            lat, lon = city["lat"], city["lon"]
-            query = (
-                f'[out:json][timeout:60];nwr["shop"="car_repair"]["name"]'
-                f"(around:{RADIUS},{lat},{lon});out tags center;"
-            )
-            for wait in (10, 30, 60, None):
-                try:
-                    reply = web.post(API, data={"data": query})
-                    if reply.status_code not in (429, 504) or not wait:
-                        break
-                except httpx.TransportError:
-                    if not wait:
-                        raise
-                time.sleep(wait)
-            data = reply.raise_for_status().json()
-            dated = data["osm3s"]["timestamp_osm_base"][:10]
-            shops = choose(data["elements"], lat, lon)
-            print(
-                f"{city['name']}: {len(shops)} of {len(data['elements'])}",
-                file=sys.stderr,
-            )
-            cities.append(
-                {k: city[k] for k in ("name", "province", "also")} | {"shops": shops}
-            )
-            time.sleep(2)
-    Path(target).write_text(
-        json.dumps(
-            {
-                "source": "OpenStreetMap",
-                "licence": "ODbL 1.0",
-                "attribution": "© OpenStreetMap contributors",
-                "url": "https://www.openstreetmap.org/copyright",
-                "dataDate": dated or datetime.now(UTC).date().isoformat(),
-                "cities": cities,
-            },
-            ensure_ascii=False,
-        )
-    )
+    """Go back for the cities that failed. Write nothing until every city is there."""
+    found = {}
+    with httpx.Client(timeout=75, headers={"User-Agent": "shop-list-import/1"}) as web:
+        for _ in range(ROUNDS):
+            for city in CITIES:
+                if city["name"] in found:
+                    continue
+                if data := fetch(web, city):
+                    found[city["name"]] = data
+                count = len(data["elements"]) if data else "busy"
+                print(f"{city['name']}: {count}", file=sys.stderr, flush=True)
+                time.sleep(15)
+    if len(found) < len(CITIES):
+        raise SystemExit("The map servers are busy. Try again later.")
+    items = [item for data in found.values() for item in data["elements"]]
+    dated = min(d["osm3s"]["timestamp_osm_base"][:10] for d in found.values())
+    Path(target).write_text(build(items, dated))
 
 
 if __name__ == "__main__":

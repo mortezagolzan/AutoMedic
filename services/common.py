@@ -37,8 +37,8 @@ CATALOGUE = {p["name"]: p for p in json.loads((ROOT / "data/parts.json").read_te
 MOST_PARTS = 3
 SHOP_TOOL = "find_nearby_mechanics"
 SHOPS_SKILL = "find-shops"
-# Real repair shops from OpenStreetMap, made by ingest/shops.py.
-MAP = json.loads((ROOT / "data/shops.json").read_text())
+# The cities we list repair shops for. The shops themselves are in data/shops.json.
+CITIES = json.loads((ROOT / "data/cities.json").read_text())
 MOST_SHOPS = 6
 MAP_SEARCH = "https://www.google.com/maps/search/?api=1&query="
 SEED = json.loads((ROOT / "data/bulletin.json").read_text())
@@ -349,12 +349,25 @@ class Shop(Strict):
     website: Annotated[str, Field(pattern=r"^https?://\S+$", max_length=200)] | None = (
         None
     )
-    # Straight line from the city centre, never from the driver.
+    # Straight line from the city centre, or from the driver if they shared where they are.
     km: Annotated[float, Field(ge=0, le=50)]
+
+
+class Near(Strict):
+    """Where the driver is, to about 100 m. Used once to sort shops and never stored."""
+
+    lat: Annotated[float, Field(ge=41, le=84)]
+    lon: Annotated[float, Field(ge=-142, le=-52)]
+
+
+class Place(Strict):
+    city: City
+    near: Near | None = None
 
 
 class Shops(Strict):
     city: City
+    measuredFrom: Literal["centre", "driver"] = "centre"
     # Empty when the city is not in our data. The map search still works.
     shops: list[Shop] = Field(max_length=MOST_SHOPS)
     dataDate: Annotated[str, Field(pattern=r"^\d{4}-\d{2}-\d{2}$")]
@@ -460,7 +473,8 @@ class Turn(Strict):
     turnId: UUID
     text: str = Field(min_length=1, max_length=1000)
     locale: Literal["en-CA"]
-    city: str | None = Field(default=None, max_length=80)
+    # Sent only after the driver allowed it in the browser.
+    near: Near | None = None
 
 
 class Text(Strict):
