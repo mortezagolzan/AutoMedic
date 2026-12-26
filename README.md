@@ -16,7 +16,7 @@ Say **I hear a grinding noise when I brake** or ask **What is a caliper?** to op
 
 ## The 3D view
 
-The AI does not draw anything. It names parts from a [fixed library](visualization/component-registry.json), and our code ignores any other name. The view starts with the whole assembly, travels to the part and shows it working. Covers turn see-through, and other parts worth a look glow. Drivers can turn the model, zoom, pause or pick another part.
+The AI does not draw anything. It names parts from a [fixed library](visualization/component-registry.json), and our code ignores any other name. The view starts with the whole assembly, travels to the part and shows it working. Covers turn see-through, and other parts worth a look glow. A view that is already open is not repeated unless the driver asks to see it. Drivers can turn the model, zoom, pause or pick another part.
 
 | Assembly         | Parts                                        | What moves                                   |
 | ---------------- | -------------------------------------------- | -------------------------------------------- |

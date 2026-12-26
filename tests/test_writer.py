@@ -258,7 +258,7 @@ def test_an_emergency_explains_the_problem_after_the_warning(fresh):
     config, groq = fresh
     unsafe = "You can drive slowly to a shop."
     groq.plan = says(danger=True, reply=f"{CAUSE} {unsafe}", show=["brake_pedal"])
-    answer = ask(config, SINKING, "what now?")
+    answer = ask(config, SINKING)
     assert texts(answer) == [EMERGENCY, CAUSE]
     assert [b["type"] for b in answer["blocks"]] == [
         "text",
@@ -267,6 +267,10 @@ def test_an_emergency_explains_the_problem_after_the_warning(fresh):
         "question",
     ]
     assert answer["urgency"] == "urgent"
+    # The warning and the words come again, but not the same view.
+    answer = ask(config, SINKING, "what now?")
+    assert texts(answer) == [EMERGENCY, CAUSE]
+    assert not views(answer)
     # The model sees what it said itself, without the warning.
     earlier = [m["content"] for m in groq.seen[-1][1]["messages"]]
     (said,) = [m for m in earlier if m.startswith("DANGER: yes\nSHOW: brake_pedal")]
@@ -286,10 +290,11 @@ def test_the_warning_streams_before_the_explanation(fresh):
 def test_an_emergency_shows_the_warning_then_the_view(fresh):
     config, groq = fresh
     groq.plan = says(danger=True, reply="", show=["brake_pedal", "brake_line"])
-    answer = ask(config, SINKING, "what now?")
+    answer = ask(config, SINKING)
     assert [b["type"] for b in answer["blocks"]] == ["text", "scene"]
     (scene,) = views(answer)
     assert (scene["assembly"], scene["focus"]) == ("brake_hydraulics", "brake_pedal")
+    assert not views(ask(config, SINKING, "what now?"))
     earlier = [m["content"] for m in groq.seen[-1][1]["messages"]]
     assert any(m.startswith("DANGER: yes\nSHOW: brake_pedal") for m in earlier)
 
@@ -631,3 +636,41 @@ def test_the_model_opens_a_view_and_highlights_parts(fresh):
     quiet = ask(config, "where is the caliper?")
     # With the model available, only the model decides.
     assert not [b for b in quiet["blocks"] if b["type"] == "scene"]
+
+
+def test_the_same_view_is_not_opened_twice(fresh):
+    config, groq = fresh
+    first, more = "grinding noise when I brake", "is this the only problem I may have?"
+
+    def scene_focus(*turns):
+        blocks = ask(config, *turns)["blocks"]
+        return [b["scene"]["focus"] for b in blocks if b["type"] == "scene"]
+
+    def then(**changes):
+        # The first message opens a view, and the next reply is the one to test.
+        def plan(model):
+            opening = len(groq.seen[-1][1]["messages"]) == 3
+            show = {"show": ["pads", "rotor", "caliper"]}
+            return 200, GOOD | (show if opening else {"reply": LONG} | changes)
+
+        groq.plan = plan
+
+    then(show=["pads", "rotor"], reply=LONG + " See the view below.")
+    answer = ask(config, first, more)
+    assert "scene" not in [b["type"] for b in answer["blocks"]]
+    # Nothing points to a view that is not there.
+    assert "view below" not in words(answer)
+    data = groq.seen[-1][1]["messages"][-2]["content"]
+    assert '"viewsOpen":["pads","rotor","caliper"]' in data
+    # In another order it is still the same picture.
+    then(show=["rotor", "pads"])
+    assert scene_focus(first, more) == []
+    # The model reopens it on purpose when the driver asks, and new parts always open.
+    then(show=["caliper"])
+    assert scene_focus(first, "what does the caliper do?") == ["caliper"]
+    then(show=["pads"])
+    assert scene_focus(first, more) == []
+    then(show=["again pads"])
+    assert scene_focus(first, "show me the pads again") == ["pads"]
+    then(show=["wheel_bearing"])
+    assert scene_focus(first, "could it be the bearing?") == ["wheel_bearing"]
