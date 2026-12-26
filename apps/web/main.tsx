@@ -252,17 +252,18 @@ function Chat() {
     setBusy(true);
     setDraft("");
     setHistory([...previous, { question }]);
-    setStatus(urgent(question) ? emergency : "Thinking…");
+    setStatus("Thinking…");
     const typed = typing((writing) =>
       setHistory([...previous, { question, writing }]),
     );
     const timer = setTimeout(() => {
-      if (!urgent(question)) setStatus(starting);
+      // Nobody can judge the message while the service starts, so check it here.
+      setStatus(urgent(question) ? emergency : starting);
     }, 1000);
     try {
       await ready();
       clearTimeout(timer);
-      if (!urgent(question)) setStatus("Thinking…");
+      setStatus("Thinking…");
       if (!token.current) {
         const r = await fetch(api + "/v1/sessions", {
           method: "POST",
@@ -323,7 +324,6 @@ function Chat() {
       refocus();
     }
   }
-  const warning = !busy && urgent(draft);
   return (
     <>
       <header>
@@ -381,16 +381,18 @@ function Chat() {
                   <article key={i}>
                     <p className="driver">{question}</p>
                     {(reply || writing) && (
-                      <section
-                        aria-busy={!reply}
-                        className={reply?.urgency === "urgent" ? "urgent" : ""}
-                      >
+                      <section aria-busy={!reply}>
                         {reply?.urgency === "urgent" ? (
-                          <b>Immediate safety</b>
+                          <div className="urgent">
+                            <b>Immediate safety</b>
+                            <Prose lines={lines} />
+                          </div>
                         ) : (
-                          <span className="hidden">AutoMedic says:</span>
+                          <>
+                            <span className="hidden">AutoMedic says:</span>
+                            <Prose lines={lines} />
+                          </>
                         )}
-                        <Prose lines={lines} />
                         {rest.map((b, j) =>
                           b.type === "source" ? (
                             <a
@@ -520,11 +522,6 @@ function Chat() {
                 >
                   <Icon name="down" />
                 </button>
-              )}
-              {warning && (
-                <p role="alert" className="urgent">
-                  {emergency}
-                </p>
               )}
               <form
                 onSubmit={(e) => {

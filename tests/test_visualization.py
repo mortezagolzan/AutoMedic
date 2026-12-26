@@ -57,15 +57,15 @@ def test_the_answer_survives_without_the_viewer():
 def test_activity_names_each_stage_and_repeats_nothing_private(service):
     answer = ask(service, "I am Sam, 2017 Hyundai Elantra 2.0 L P0302")
     assert [s["name"] for s in answer["steps"]] == [
-        "Safety check",
         "Diagnosis agent (A2A)",
         "Knowledge search (MCP)",
+        "Safety check",
         "Visualization agent (A2A)",
         "Scene registry (MCP)",
     ]
     assert "Sam" not in str(answer["steps"])
     urgent = ask(service, "my brake pedal goes to the floor, where is the caliper?")
-    assert [s["name"] for s in urgent["steps"]] == ["Safety check"]
+    assert urgent["steps"][-1]["result"] == "Urgent (backup word list)"
     assert not scenes(urgent)
 
 

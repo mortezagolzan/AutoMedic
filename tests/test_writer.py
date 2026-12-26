@@ -1,5 +1,6 @@
 """Groq replies, using a local stand-in server. No test spends the real quota."""
 
+import asyncio
 import json
 import threading
 from contextlib import contextmanager
@@ -9,9 +10,10 @@ from uuid import uuid4
 import httpx
 import pytest
 
-from services.common import Draft
+from services.common import Draft, database
 from services.launch import stack
 from services.policy import EMERGENCY
+from services.store import Store
 from services.writer import (
     LIST,
     MODELS,
@@ -34,9 +36,10 @@ GOOD = {
 }
 
 
-def labelled(reply, question, recalls, danger, show=()):
+def labelled(reply, question, recalls, danger, show=(), missing=None):
     return (
         f"DANGER: {'yes' if danger else 'no'}\nSHOW: {', '.join(show) or 'none'}\n"
+        f"MISSING: {missing or 'none'}\n"
         f"{reply}\n"
         f"QUESTION: {question or 'none'}\nRECALLS: {', '.join(recalls) or 'none'}"
     )
@@ -221,19 +224,120 @@ def test_daily_limit_uses_the_second_model_then_the_fixed_answer(tmp_path):
         assert any(b["type"] == "note" for b in answer["blocks"])
 
 
-def test_word_rules_stop_an_emergency_before_the_model(chat):
-    config, groq = chat
-    answer = ask(config, "The brake pedal goes to the floor")
-    assert [b["text"] for b in answer["blocks"]] == [EMERGENCY]
-    assert not groq.seen
+def texts(answer):
+    return [b["text"] for b in answer["blocks"] if b["type"] == "text"]
 
 
-def test_the_model_can_raise_an_emergency_but_not_word_it(chat):
-    config, groq = chat
+def views(answer):
+    return [b["scene"] for b in answer["blocks"] if b["type"] == "scene"]
+
+
+SINKING = "now when i press the break it goes all the way down! it was fine before"
+
+
+def test_the_model_decides_what_is_dangerous(fresh):
+    config, groq = fresh
     groq.plan = says(danger=True, reply="Pump it and keep going.")
     answer = ask(config, "I pushed it and nothing slowed the car")
     assert answer["urgency"] == "urgent"
-    assert [b["text"] for b in answer["blocks"]] == [EMERGENCY]
+    assert texts(answer) == [EMERGENCY]
+    assert answer["steps"][-1]["result"] == "Urgent (AI)"
+    # The words sound alarming, but the model understood that nothing is wrong now.
+    groq.plan = lambda model: (200, GOOD)
+    answer = ask(config, "My brakes failed last year and were fixed. AC is warm now")
+    assert answer["urgency"] == "unknown"
+    assert answer["model"] == "gpt-oss-120b"
+
+
+def test_an_emergency_shows_the_warning_then_the_view(fresh):
+    config, groq = fresh
+    groq.plan = says(danger=True, reply="", show=["brake_pedal", "brake_line"])
+    answer = ask(config, SINKING, "what now?")
+    assert [b["type"] for b in answer["blocks"]] == ["text", "scene"]
+    (scene,) = views(answer)
+    assert (scene["assembly"], scene["focus"]) == ("brake_hydraulics", "brake_pedal")
+    earlier = [m["content"] for m in groq.seen[-1][1]["messages"]]
+    assert any(m.startswith("DANGER: yes\nSHOW: brake_pedal") for m in earlier)
+
+
+@pytest.mark.parametrize(
+    "content",
+    [
+        # Cut off, against the layout, or with words that are never shown.
+        "DANGER: yes",
+        "DANGER: yes\nIt is safe to drive. See https://example.org",
+        "**DANGER:** yes\nSHOW: none\n",
+    ],
+)
+def test_a_danger_verdict_is_never_lost(fresh, content):
+    config, groq = fresh
+    groq.plan = lambda model: (200, content)
+    answer = ask(config, "something feels very wrong")
+    assert answer["urgency"] == "urgent"
+    assert texts(answer) == [EMERGENCY]
+
+
+def test_words_decide_only_when_the_model_gives_no_answer(fresh):
+    config, groq = fresh
+    groq.plan = lambda model: (500, GOOD)
+    answer = ask(config, SINKING)
+    assert answer["urgency"] == "urgent"
+    assert [b["type"] for b in answer["blocks"]] == ["text"]
+    assert answer["steps"][-1]["result"] == "Urgent (backup word list)"
+
+
+def test_a_missing_view_is_reported_without_the_drivers_words(shared, chat):
+    config, groq = chat
+    groq.plan = says(
+        missing="turbocharger | No 3D view of that yet, I will report it.",
+        reply="A turbo can whine when its bearings wear down over the years.",
+    )
+    answer = ask(config, "I am Sam and my turbo whines", "and now?")
+    assert not views(answer)
+    assert texts(answer)[-1] == "No 3D view of that yet, I will report it."
+    assert answer["steps"][-1]["result"] == "turbocharger: Reported"
+    events = [json.loads(line) for line in shared[2].read_text().splitlines()]
+    wishes = [e for e in events if e["method"] == "wish"]
+    assert wishes[-1] == {
+        "method": "wish",
+        "status": "saved",
+        "evidence": "turbocharger",
+    }
+    earlier = [m["content"] for m in groq.seen[-1][1]["messages"]]
+    assert any("\nMISSING: turbocharger\n" in m for m in earlier)
+
+
+def test_wishes_are_counted_once_per_part():
+    db = database("coordinator")
+    store = Store("coordinator", db)
+    for part in ("turbocharger", "clutch", "turbocharger"):
+        asyncio.run(store.run("wish", part))
+    rows = db.execute("SELECT part,times FROM view_wishes ORDER BY part").fetchall()
+    assert [tuple(r) for r in rows] == [("clutch", 1), ("turbocharger", 2)]
+
+
+@pytest.mark.parametrize(
+    ("line", "found"),
+    [
+        ("MISSING: Turbocharger.", "turbocharger"),
+        ("MISSING: none", None),
+        ("", None),
+        # Already in the library, or more than a part name.
+        ("MISSING: brake pads", None),
+        ("MISSING: call 416-555-0123", None),
+        ("MISSING: the driver Sam says that the car is loud", None),
+    ],
+)
+def test_only_a_short_part_name_is_reported(line, found):
+    text = f"DANGER: no\nSHOW: none\n{line}\nHi.\nQUESTION: none\nRECALLS: none"
+    draft = parse(text)
+    assert draft.missing == found
+    # Without a sentence from the model, the app still tells the driver.
+    assert draft.reply == (
+        f"Hi.\nI can't show the {found} in 3D yet, but I'll report it so it can be added."
+        if found
+        else "Hi."
+    )
 
 
 def test_personal_details_never_reach_the_model_or_the_trace(shared, chat):
@@ -384,7 +488,7 @@ def test_checked_sentences_arrive_before_the_reply_is_finished(chat):
         reply=f"{LONG} {unsafe} Ask for a pressure test.\n- Check the fan."
     )
     # Groq stops inside the second sentence until the first one has arrived here.
-    groq.pause_at = len(LONG) + 31
+    groq.pause_at = len(LONG) + len("DANGER: no\nSHOW: none\nMISSING: none\n") + 8
     events = stream(config, "My AC blows warm air", seen=lambda e: groq.go_on.set())
     assert events[0] == ("draft", {"text": LONG})
     assert [name for name, _ in events].count("answer") == 1

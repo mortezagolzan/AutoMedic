@@ -38,7 +38,6 @@ from services.common import (
     RecallBlock,
     SceneBlock,
     Source,
-    Step,
     Text,
     Turn,
     database,
@@ -118,10 +117,21 @@ class State(TypedDict, total=False):
     emit: Callable | None
     answer: Answer
     parts: list[str]
-    steps: list[Step]
+    missing: str | None
 
 
-def remember(facts, history, turn, answer):
+async def wish(part):
+    """Note a 3D view that drivers need and we do not have. Never delays an answer."""
+    try:
+        await store.run("wish", part)
+        trace("wish", "saved", evidence=part)
+        return "Reported"
+    except StoreError:
+        trace("wish", "unavailable", evidence=part)
+        return "Could not be saved"
+
+
+def remember(facts, history, turn, answer, missing=None):
     """Facts and the last few lines, kept only until the session ends or is reset."""
     said = "\n".join(b.text for b in answer.blocks if isinstance(b, Text))
     lines = [*history, Line(driver=True, text=private(turn.text))]
@@ -132,7 +142,15 @@ def remember(facts, history, turn, answer):
             if isinstance(b, SceneBlock)
             for part in (b.scene.focus, *b.scene.highlight)
         ]
-        lines.append(Line(driver=False, text=private(said)[:700], show=show))
+        lines.append(
+            Line(
+                driver=False,
+                text=private(said)[:700],
+                show=show,
+                danger=answer.urgency == "urgent",
+                missing=missing,
+            )
+        )
     return json.dumps(
         facts.model_dump(exclude_none=True)
         | {"history": [h.model_dump() for h in lines[-HISTORY:]]}
@@ -146,40 +164,38 @@ def recall_memory(saved):
     )
 
 
-def safety(state: State):
-    turn = state["turn"]
-    started = time.monotonic()
-    if urgent(turn.text):
-        trace("safety", "urgent")
-        return {
-            "facts": Facts(),
-            "answer": Answer(
-                turnId=turn.turnId,
-                status="completed",
-                urgency="urgent",
-                blocks=[Text(text=EMERGENCY)],
-                steps=[step("Safety check", started, "Urgent, so nothing else ran")],
-            ),
-        }
+def read(state: State):
+    return {"facts": extract(state["turn"].text, state["facts"])}
 
-    facts = extract(turn.text, state["facts"])
-    return {
-        "facts": facts,
-        "steps": [step("Safety check", started, "No danger words found")],
-    }
+
+def warning(turn):
+    """In an emergency, show only the reviewed warning."""
+    return Answer(
+        turnId=turn.turnId,
+        status="completed",
+        urgency="urgent",
+        blocks=[Text(text=EMERGENCY)],
+    )
+
+
+def safety(turn, answer, by_model):
+    """The model decides what is dangerous. Words decide only if it gave no answer."""
+    started = time.monotonic()
+    if not by_model and urgent(turn.text):
+        answer = warning(turn)
+    danger = answer.urgency == "urgent"
+    if danger:
+        trace("safety", "urgent")
+    result = "Urgent" if danger else "No danger found"
+    judge = "AI" if by_model else "backup word list"
+    return answer, step("Safety check", started, f"{result} ({judge})")
 
 
 def conversation(turn, f):
     """The model's words, then cards that come only from our own data."""
     w = f.written
     if w.danger:
-        # In an emergency, show only the reviewed warning.
-        return Answer(
-            turnId=turn.turnId,
-            status="completed",
-            urgency="urgent",
-            blocks=[Text(text=EMERGENCY)],
-        )
+        return warning(turn)
     blocks = []
     lines = (line.strip() for line in w.reply.replace("*", "").splitlines())
     blocks.extend(Text(text=line) for line in lines if line)
@@ -203,19 +219,24 @@ def shown(finding):
 async def diagnose(state: State):
     """Ask Diagnosis, then note which parts it wants shown and what each stage did."""
     started = time.monotonic()
-    answer, parts, inner = await delegate(state)
+    answer, parts, inner, written = await delegate(state)
     result = {
         "completed": "Answered",
         "partial": "Answered in part",
         "needs_input": "Asked a question",
         "unavailable": "Unavailable",
     }[answer.status]
-    answer.steps = [
-        *state["steps"],
-        step("Diagnosis agent (A2A)", started, result),
-        *inner,
-    ]
-    return {"answer": answer, "parts": parts if answer.urgency != "urgent" else []}
+    stage = step("Diagnosis agent (A2A)", started, result)
+    answer, check = safety(state["turn"], answer, bool(written))
+    answer.steps = [stage, *inner, check]
+    if not written and answer.urgency == "urgent":
+        parts = []
+    missing = written.missing if written else None
+    if missing:
+        started = time.monotonic()
+        result = await wish(missing)
+        answer.steps.append(step("Missing 3D view", started, f"{missing}: {result}"))
+    return {"answer": answer, "parts": parts, "missing": missing}
 
 
 async def visualize(state: State):
@@ -256,7 +277,8 @@ async def visualize(state: State):
 
 
 async def delegate(state: State):
-    """Diagnosis's answer, the parts it wants shown and its own stages."""
+    """Diagnosis's answer, the parts it wants shown and its own stages, and what the model
+    wrote, if anything."""
     turn = state["turn"]
     rpc = send_message(
         turn.turnId,
@@ -272,7 +294,7 @@ async def delegate(state: State):
         if isinstance(task, CompleteTask):
             f = task.artifacts[0].parts[0].data
             if f.written:
-                return conversation(turn, f), shown(f), f.steps
+                return conversation(turn, f), shown(f), f.steps, f.written
             # Say first that a code has no matching evidence.
             gaps = [t for t in f.unknowns if t.startswith("Evidence gap")]
             blocks = [Text(text=t) for t in gaps]
@@ -293,6 +315,7 @@ async def delegate(state: State):
                 ),
                 shown(f),
                 f.steps,
+                None,
             )
         if task.status.state == "TASK_STATE_INPUT_REQUIRED":
             return (
@@ -306,6 +329,7 @@ async def delegate(state: State):
                 ),
                 [],
                 [],
+                None,
             )
     except (httpx.HTTPError, ValueError, TypeError, TimeoutError, KeyError):
         trace("diagnosis", "unavailable")
@@ -321,16 +345,15 @@ async def delegate(state: State):
         ),
         [],
         [],
+        None,
     )
 
 
 graph = StateGraph(State)
-graph.add_node("safety", safety)
+graph.add_node("read", read)
 graph.add_node("diagnosis", diagnose)
-graph.add_edge(START, "safety")
-graph.add_conditional_edges(
-    "safety", lambda s: END if "answer" in s else "diagnosis", [END, "diagnosis"]
-)
+graph.add_edge(START, "read")
+graph.add_edge("read", "diagnosis")
 graph.add_node("visualization", visualize)
 graph.add_conditional_edges(
     "diagnosis",
@@ -460,12 +483,7 @@ async def chat(request: Request):
     revision = row["revision"]
     if not await store.run("claim", key, owner, revision):
         if urgent(turn.text):
-            return Answer(
-                turnId=turn.turnId,
-                status="completed",
-                urgency="urgent",
-                blocks=[Text(text=EMERGENCY)],
-            ).model_dump(exclude_none=True)
+            return warning(turn).model_dump(exclude_none=True)
         raise HTTPException(409, "Turn in progress")
 
     async def run(emit=None):
@@ -485,7 +503,7 @@ async def chat(request: Request):
             answer = result["answer"]
             changed = await store.run(
                 "finish",
-                remember(result["facts"], history, turn, answer),
+                remember(result["facts"], history, turn, answer, result["missing"]),
                 str(answer.taskId) if answer.taskId else None,
                 int(time.time()) + TTL,
                 fingerprint,

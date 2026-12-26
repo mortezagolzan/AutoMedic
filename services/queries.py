@@ -39,6 +39,11 @@ QUERIES = {
             busy=NULL,revision=revision+1 WHERE owner=? AND busy=? AND revision=?
             AND expires>unixepoch() RETURNING owner
         """,
+        # Which 3D views drivers needed that do not exist yet. Nothing links it to a chat.
+        "wish": """
+            INSERT INTO view_wishes(part,times,last) VALUES(?,1,unixepoch())
+            ON CONFLICT(part) DO UPDATE SET times=times+1,last=unixepoch() RETURNING part
+        """,
         "release": "UPDATE m1_sessions SET busy=NULL WHERE owner=? AND busy=? AND revision=?",
     },
     "diagnosis": {
