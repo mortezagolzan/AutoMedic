@@ -43,6 +43,8 @@ visualization/
   animations/ camera/ materials/
 ```
 
+When Groq is unavailable, each background note names the parts to show for its problem instead.
+
 To add a part, add it to the registry and to its assembly's `parts`. The AI, both agents and the page read the registry. A new assembly also needs a line in `stage.js`.
 
 The views use Three.js ([MIT licence](apps/web/public/three-LICENSE.txt)), which loads only when a view opens. Without WebGL the page shows a description, and with reduced motion the view starts still.

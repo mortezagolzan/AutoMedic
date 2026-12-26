@@ -178,8 +178,8 @@ def test_A02_resume_same_task_and_context(chat):
 def test_A03_incompatible_engine_has_no_citation(chat):
     answer = chat.send("A03")
     assert answer["status"] == "partial"
-    # A general note may follow, but never a citation.
-    assert {block["type"] for block in answer["blocks"]} <= {"text", "note"}
+    # A general note and picture may follow, but never a citation.
+    assert {block["type"] for block in answer["blocks"]} <= {"text", "note", "scene"}
     assert "evidence gap" in answer["blocks"][0]["text"].lower()
     assert SOURCE not in json.dumps(answer)
     assert any(e.get("tool") == TOOL and e["status"] == "empty" for e in chat.events())

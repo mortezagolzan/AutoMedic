@@ -432,6 +432,10 @@ async def assess(msg, emit=None):
         if not finding.get("guidance") and not finding["sources"] and not asking:
             finding["unknowns"] = [SCENES[component]["text"]]
             finding["mechanicQuestion"] = ""
+    elif finding.get("guidance") and not asking:
+        # Open the view when the problem is described, not again on every later message.
+        topic = problem(msg.parts[0].data.text)
+        finding["componentIds"] = NOTES.get(topic, {}).get("show", [])
     finding["steps"] = [s.model_dump() for s in steps]
     return {
         **base,

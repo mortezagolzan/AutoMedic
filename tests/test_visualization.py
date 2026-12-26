@@ -7,7 +7,7 @@ import pytest
 from pydantic import ValidationError
 
 from services import a2a
-from services.common import REVISION, ROOT, SCENE_TOOL, SCENES, Answer, Scene
+from services.common import NOTES, REVISION, ROOT, SCENE_TOOL, SCENES, Answer, Scene
 from services.launch import stack
 from services.policy import part, urgent
 from services.writer import RULES, parse
@@ -129,6 +129,18 @@ def test_the_model_can_only_name_parts_in_the_library():
     assert show("SHOW: Serpentine belt, battery") == ["serpentine_belt", "battery"]
     assert show("SHOW: none") == show("") == []
     assert show("SHOW: turbocharger, https://x.test/a.glb") == []
+
+
+def test_the_backup_answer_shows_the_problem_once(service):
+    (scene,) = scenes(ask(service, "My car is overheating"))
+    assert (scene["focus"], scene["highlight"]) == (
+        "radiator",
+        ["thermostat", "water_pump"],
+    )
+    assert not scenes(ask(service, "My car is overheating", "since last week"))
+    for note in NOTES.values():
+        kinds = {SCENES[p]["assembly"] for p in note.get("show", [])}
+        assert len(kinds) <= 1
 
 
 def test_every_part_has_a_model_and_the_ai_knows_it():
