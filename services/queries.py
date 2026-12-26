@@ -10,6 +10,16 @@ QUERIES = {
  AND (?='' OR ? IN (SELECT value FROM json_each(record,'$.vehicle.platforms')))
  LIMIT 1
 """,
+        # One row when recall data is loaded, even if nothing matches.
+        "recalls": """
+ SELECT json_extract(c.manifest,'$.retrievedAt') AS retrieved,
+ (SELECT json_group_array(json(record)) FROM (
+   SELECT r.record FROM recall_vehicles v JOIN recalls r ON r.version=v.version AND r.id=v.id
+   WHERE v.version=a.version AND v.make=? AND v.model=? AND v.year=? AND (?='' OR v.system=?)
+   GROUP BY r.id ORDER BY r.id DESC LIMIT 5)) AS records
+ FROM corpus_active a JOIN corpus_versions c ON c.source=a.source AND c.version=a.version
+ WHERE a.source='transport-canada-recalls'
+""",
     },
     "coordinator": {
         "start": "INSERT INTO m1_sessions(owner,context,expires) VALUES(?,?,?) RETURNING owner",

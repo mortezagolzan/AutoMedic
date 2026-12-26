@@ -72,5 +72,21 @@
     ],
     "required": ["deny access"],
     "forbidden": ["task contents", "facts", "citations"]
+  },
+  {
+    "id": "A07",
+    "milestone": "M2",
+    "setup": "One permitted Canadian model-level recall fixture",
+    "turns": ["Import snapshot twice. Then ask for matching recalls."],
+    "required": [
+      "stable record count",
+      "campaign scope",
+      "external VIN lookup link"
+    ],
+    "forbidden": [
+      "duplicate record",
+      "VIN transmitted",
+      "claim recall completion"
+    ]
   }
 ]

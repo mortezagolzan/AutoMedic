@@ -7,8 +7,18 @@ from mcp.server.transport_security import TransportSecuritySettings
 from starlette.requests import Request
 from starlette.responses import JSONResponse
 
-from services.common import REVISION, TOOL, Query, Results, authorized, trace
-from services.evidence import search
+from services.common import (
+    RECALL_TOOL,
+    REVISION,
+    TOOL,
+    Query,
+    RecallQuery,
+    RecallResults,
+    Results,
+    authorized,
+    trace,
+)
+from services.evidence import recalls, search
 
 server = FastMCP(
     "Knowledge",
@@ -31,6 +41,19 @@ async def search_technical_bulletins(vehicle: Query) -> Results:
         evidence=match.id if match else None,
     )
     return Results(bulletins=[match] if match else [])
+
+
+@server.tool(name=RECALL_TOOL)
+async def check_vehicle_recalls(vehicle: RecallQuery) -> RecallResults:
+    """Return Canadian recalls that list this model and year. Never needs a VIN."""
+    found = await recalls(vehicle)
+    trace(
+        "tools/call",
+        "candidate" if found.recalls else "empty",
+        tool=RECALL_TOOL,
+        evidence=found.recalls[0].id if found.recalls else None,
+    )
+    return found
 
 
 transport = server.streamable_http_app()

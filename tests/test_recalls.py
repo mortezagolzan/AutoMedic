@@ -1,0 +1,152 @@
+"""A07 and the recall rules, through the real services."""
+
+import json
+import sqlite3
+from contextlib import closing
+from uuid import uuid4
+
+import httpx
+import pytest
+from pydantic import ValidationError
+
+from ingest.corpus import find_recalls
+from services.common import RECALL_PAGE, RECALL_TOOL, ROOT, VIN_CHECK, Facts, Recall
+from services.launch import stack
+from services.policy import extract
+from services.storage import build, memory, seed
+
+VIN = "KMHD84LF5HU123456"
+
+
+@pytest.fixture(scope="module")
+def service(tmp_path_factory):
+    trace = tmp_path_factory.mktemp("recalls") / "trace.jsonl"
+    with stack(test=True, trace=trace) as config:
+        yield config | {"trace": trace}
+
+
+def ask(config, *turns):
+    with httpx.Client(base_url=config["url"], trust_env=False, timeout=10) as client:
+        token = client.post("/v1/sessions").raise_for_status().json()["token"]
+        for text in turns:
+            answer = client.post(
+                "/v1/chat",
+                headers={"Authorization": "Bearer " + token},
+                json={"turnId": str(uuid4()), "text": text, "locale": "en-CA"},
+            )
+        return answer.raise_for_status().json()
+
+
+def recalls(answer):
+    return [b["recall"] for b in answer["blocks"] if b["type"] == "recall"]
+
+
+def words(answer):
+    return " ".join(b.get("text", "") for b in answer["blocks"])
+
+
+def test_A07_matching_recall_with_scope_and_external_vin_check(service):
+    answer = ask(service, f"Any recalls for my 2017 Hyundai Elantra? VIN {VIN}")
+    (recall,) = recalls(answer)
+    assert recall["number"] == "2017-055"
+    assert recall["market"] == "CA"
+    assert recall["applicability"] == "model and year only"
+    assert recall["url"] == RECALL_PAGE + "2017055"
+    assert recall["vinCheckUrl"] == VIN_CHECK
+    text = words(answer)
+    assert "model and year only" in text
+    assert "cannot tell whether your car is affected or already repaired" in text
+    assert "Others may exist" in text
+    # The VIN reaches no other service, answer or trace.
+    assert VIN not in json.dumps(answer) + service["trace"].read_text()
+    assert VIN not in extract(f"2017 Elantra {VIN}", Facts()).model_dump_json()
+    assert f'"tool": "{RECALL_TOOL}"' in service["trace"].read_text()
+
+
+def test_seed_can_be_loaded_twice_without_duplicates():
+    with closing(memory()) as db:
+        before = [tuple(r) for r in db.execute("SELECT * FROM recall_vehicles")]
+        for name in ("corpus", "recalls"):
+            db.executescript((ROOT / f"data/{name}.sql").read_text())
+        assert [tuple(r) for r in db.execute("SELECT * FROM recall_vehicles")] == before
+        assert [r["number"] for r in find_recalls(db, "Hyundai", "Elantra", 2017)] == [
+            "2017-055"
+        ]
+
+
+def test_brake_symptom_shows_recall_without_blaming_it(service):
+    answer = ask(service, "My 2017 Elantra brakes squeal")
+    assert [r["number"] for r in recalls(answer)] == ["2017-055"]
+    assert "does not show what is causing" in words(answer)
+
+
+def test_one_question_when_the_year_is_missing(service):
+    first = ask(service, "Any recalls for my Elantra?")
+    assert first["status"] == "needs_input"
+    assert "model year" in words(first)
+    assert recalls(ask(service, "Any recalls for my Elantra?", "2017"))
+
+
+def test_general_recall_question_never_hides_another_system(service):
+    answer = ask(service, "2017 Elantra 2.0 L P0302, any recalls?")
+    assert [r["number"] for r in recalls(answer)] == ["2017-055"]
+    assert any(b["type"] == "source" for b in answer["blocks"])
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("Any recalls on a 2017 Elantra GT?", "Hyundai Elantra only"),
+        ("Any recalls on a 2010 Elantra Touring?", "Hyundai Elantra only"),
+        ("Any recalls on a 2018 Honda Civic?", "Hyundai Elantra only"),
+        ("Recalls for a 2005 Elantra", "from model year 2008"),
+        ("Recalls for a 2020 Elantra", "does not mean there are none"),
+    ],
+)
+def test_no_match_is_never_an_all_clear(service, text, expected):
+    answer = ask(service, text)
+    assert answer["status"] == "partial"
+    assert not recalls(answer)
+    assert expected in words(answer)
+
+
+def test_urgent_brake_message_still_comes_first(service):
+    answer = ask(service, "2017 Elantra brake recall? The pedal goes to the floor")
+    assert answer["urgency"] == "urgent"
+    assert [b["type"] for b in answer["blocks"]] == ["text"]
+
+
+def test_bulletin_survives_missing_recall_data(tmp_path):
+    path = tmp_path / "evidence.sqlite"
+    build(path)
+    with closing(sqlite3.connect(path)) as db, db:
+        db.execute("DELETE FROM corpus_active")
+    with stack(test=True, evidence_db=path) as config:
+        both = ask(config, "2017 Elantra 2.0 L P0302, any recalls?")
+        assert any(b["type"] == "source" for b in both["blocks"])
+        assert "unavailable right now" in words(both)
+        only = ask(config, "Any recalls for my 2017 Elantra?")
+        assert only["status"] == "unavailable"
+
+
+def test_unofficial_links_are_rejected():
+    with closing(memory()) as db:
+        (found,) = find_recalls(db, "Hyundai", "Elantra", 2017)
+    fields = {k: found[k] for k in ("id", "number", "issued", "system", "text", "url")}
+    good = fields | {"year": 2017, "make": "Hyundai", "model": "Elantra"}
+    Recall.model_validate(good)
+    for change in (
+        {"url": "https://example.org/"},
+        {"vinCheckUrl": "https://example.org/"},
+        {"number": "2017-056"},
+    ):
+        with pytest.raises(ValidationError):
+            Recall.model_validate(good | change)
+
+
+def test_seed_keeps_the_tables_in_step():
+    with closing(sqlite3.connect(":memory:")) as db:
+        seed(db)
+        assert db.execute(
+            "SELECT count(*) FROM recalls r LEFT JOIN recall_vehicles v USING(version,id) WHERE v.id IS NULL"
+        ).fetchone() == (0,)

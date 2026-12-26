@@ -14,8 +14,8 @@ DISCOVERY = "/.well-known/agent-card.json"
 URL = os.environ.get("DIAGNOSIS_URL", "http://127.0.0.1:8791")
 CARD = {
     "name": "Diagnosis",
-    "version": "1.0.0",
-    "description": "Check conditional vehicle bulletin evidence",
+    "version": "1.1.0",
+    "description": "Check conditional bulletin evidence and model-level recalls",
     "supportedInterfaces": [
         {"url": URL + "/a2a", "protocolBinding": "JSONRPC", "protocolVersion": "1.0"}
     ],
@@ -27,7 +27,7 @@ CARD = {
             "id": SKILL,
             "name": "Bulletin review",
             "description": "Look up vehicle and code evidence",
-            "tags": ["ignition"],
+            "tags": ["ignition", "brakes", "recalls"],
         }
     ],
 }

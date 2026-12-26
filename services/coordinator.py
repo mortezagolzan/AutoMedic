@@ -18,7 +18,18 @@ from langgraph.graph import END, START, StateGraph
 from pydantic import ValidationError
 
 from services.a2a import CompleteTask, Control, DiagnosisClient, send_message
-from services.common import TTL, Answer, Facts, Source, Text, Turn, database, trace, uid
+from services.common import (
+    TTL,
+    Answer,
+    Facts,
+    RecallBlock,
+    Source,
+    Text,
+    Turn,
+    database,
+    trace,
+    uid,
+)
 from services.policy import EMERGENCY, extract, urgent
 from services.store import Store, StoreError
 
@@ -100,7 +111,7 @@ def safety(state: State):
     if re.search(
         r"\b(price|prices|shop|booking|buy|cost|parts?)\b", turn.text, re.IGNORECASE
     ) and not re.search(
-        r"shak|idle|misfir|P\d{4}|squeal|grind", turn.text, re.IGNORECASE
+        r"shak|idle|misfir|P\d{4}|squeal|grind|recall", turn.text, re.IGNORECASE
     ):
         return {
             "answer": Answer(
@@ -123,14 +134,16 @@ async def diagnose(state: State):
         task = await agent.call(state["owner"], rpc)
         if isinstance(task, CompleteTask):
             f = task.artifacts[0].parts[0].data
-            blocks = [Text(text=c.description) for c in f.possibleCauses]
+            blocks = [Text(text=t) for t in f.notes]
+            blocks.extend(RecallBlock(recall=r) for r in f.recalls)
+            blocks.extend(Text(text=c.description) for c in f.possibleCauses)
             blocks.extend(Text(text=t) for t in f.unknowns)
             blocks.append(Text(text="Ask a technician · " + f.mechanicQuestion))
             blocks.extend(Source(source=s) for s in f.sources)
             return {
                 "answer": Answer(
                     turnId=turn.turnId,
-                    status="completed" if f.sources else "partial",
+                    status="completed" if f.sources or f.recalls else "partial",
                     blocks=blocks,
                 )
             }

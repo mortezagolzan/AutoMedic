@@ -1,4 +1,4 @@
-"""Build and verify the read-only Milestone 1 bulletin database."""
+"""Build and verify the read-only evidence database."""
 
 import json
 import sqlite3
@@ -7,6 +7,21 @@ from contextlib import closing
 from pathlib import Path
 
 from services.common import ROOT, SEED
+
+SCRIPTS = ("knowledge", "corpus", "recalls")
+
+
+def seed(db):
+    for name in SCRIPTS:
+        db.executescript((ROOT / f"data/{name}.sql").read_text())
+
+
+def memory():
+    db = sqlite3.connect(":memory:", check_same_thread=False)
+    db.row_factory = sqlite3.Row
+    db.execute("PRAGMA foreign_keys = ON")
+    seed(db)
+    return db
 
 
 def open_evidence(path: Path):
@@ -43,7 +58,7 @@ def build(path: Path):
     # This runs only at image build time. Never replace an existing database.
     path.touch(exist_ok=False)
     with closing(sqlite3.connect(path)) as db:
-        db.executescript((ROOT / "data/knowledge.sql").read_text())
+        seed(db)
     open_evidence(path).close()
 
 
