@@ -1,0 +1,129 @@
+RECALL_NUMBER_NUM,YEAR,MANUFACTURER_RECALL_NO_TXT,CATEGORY_ETXT,CATEGORY_FTXT,MAKE_NAME_NM,MODEL_NAME_NM,UNIT_AFFECTED_NBR,SYSTEM_TYPE_ETXT,SYSTEM_TYPE_FTXT,NOTIFICATION_TYPE_ETXT,NOTIFICATION_TYPE_FTXT,COMMENT_ETXT,COMMENT_FTXT,RECALL_DATE_DTE
+1975063,-9999.0,,Car,,BF GOODRICH,SPACE SAVER F78-14,500.0,Suspension,,Safety Mfr,,CERTAIN OF THE B.F.GOODRICH F78-14 SPACESAVER TIRES MAY NOT MEET THE REQUIREMENTS OF C.M.V.T.S.S. 109. FORD AND GM VEHICLES.,,1975-06-17
+197801T,1978.0,,Tire,,MOTOMASTER,SAFETY-99 E78-14,208.0,Tires,,Safety Mfr,,TIRES HAVE A LIGHT UNDERDESIGN WHICH COULD RESULT IN GROOVE CRACKING AND LOSS OF PORTIONS OF THE TREAD.,,1978-04-28
+2021727,2021.0,21C31,SUV,,FORD,BRONCO SPORT,9010.0,Brakes,,Superseded,,"This recall was replaced by Transport Canada recall no. 2025-553. 
+
+Issue: 
+Certain vehicles may not meet the minimum stopping requirements of Canadian regulations. In particular, the vehicle may have an extended stopping distance if there is a loss of power brake assist. 
+Note: This recall does not effect vehicles with an electronic brake booster (EBB). 
+
+Safety Risk: 
+Reduced braking could cause extended stopping distances and increase the risk of a crash. 
+
+Corrective Actions: 
+Ford will notify owners by mail and instruct you to take your vehicle to a dealership to replace the front brake pads.",,2021-11-26
+2021727,2021.0,21C31,SUV,,FORD,ESCAPE,9010.0,Brakes,,Superseded,,"This recall was replaced by Transport Canada recall no. 2025-553. 
+
+Issue: 
+Certain vehicles may not meet the minimum stopping requirements of Canadian regulations. In particular, the vehicle may have an extended stopping distance if there is a loss of power brake assist. 
+Note: This recall does not effect vehicles with an electronic brake booster (EBB). 
+
+Safety Risk: 
+Reduced braking could cause extended stopping distances and increase the risk of a crash. 
+
+Corrective Actions: 
+Ford will notify owners by mail and instruct you to take your vehicle to a dealership to replace the front brake pads.",,2021-11-26
+2022244,2017.0,R0180 (11D021),SUV,,HYUNDAI,ELANTRA GT,178064.0,Engine,,Safety TC,,"Issue: 
+Hyundai Auto Canada is conducting a Product Improvement Campaign that provides an update to the engine control module to detect potential problems before an engine fails. An engine failure would cause a sudden loss of power with an inability to restart. 
+Note: This only affects certain vehicles equipped with a 2.0 L Nu GDI engine. For the Sonata model, only the Sonata Hybrid and Plug-In Hybrid (PHEV) models are affected by this campaign. This is an expansion of R0180 (Transport Canada #2021-575). Any vehicle that received a software update under campaign R0180 does not require this update. 
+
+Safety Risk: 
+A sudden loss of engine power could increase the risk of an accident. An engine failure could also create the risk of a fire. 
+
+Corrective Actions: 
+Hyundai will notify owners by mail and advise you to take your vehicle to a dealer to update the software for the engine control module. 
+Note: Hyundai recommends that you should always follow the correct vehicle maintenance schedule, which is printed in the Owner's Manual. If you experience unusual engine noise, reduced power, or a check engine/oil warning light, Hyundai advises you to immediately visit a Hyundai dealership to have your vehicle diagnosed.",,2022-05-08
+2022244,2017.0,R0180 (11D021),Car,,HYUNDAI,ELANTRA GT,178064.0,Engine,,Safety TC,,"Issue: 
+Hyundai Auto Canada is conducting a Product Improvement Campaign that provides an update to the engine control module to detect potential problems before an engine fails. An engine failure would cause a sudden loss of power with an inability to restart. 
+Note: This only affects certain vehicles equipped with a 2.0 L Nu GDI engine. For the Sonata model, only the Sonata Hybrid and Plug-In Hybrid (PHEV) models are affected by this campaign. This is an expansion of R0180 (Transport Canada #2021-575). Any vehicle that received a software update under campaign R0180 does not require this update. 
+
+Safety Risk: 
+A sudden loss of engine power could increase the risk of an accident. An engine failure could also create the risk of a fire. 
+
+Corrective Actions: 
+Hyundai will notify owners by mail and advise you to take your vehicle to a dealer to update the software for the engine control module. 
+Note: Hyundai recommends that you should always follow the correct vehicle maintenance schedule, which is printed in the Owner's Manual. If you experience unusual engine noise, reduced power, or a check engine/oil warning light, Hyundai advises you to immediately visit a Hyundai dealership to have your vehicle diagnosed.",,2022-05-08
+2023125,2017.0,C0525 (20D145 / 20D160 / 60C007),SUV,,HYUNDAI,ELANTRA GT,404543.0,Brakes,,Safety TC,,"Issue: 
+Hyundai is conducting a special service campaign that provides anti-corrosion treatment to certain underbody components. Over time, components under the vehicle, including brake lines could corrode. If this happens, a brake line could fail and leak. A brake fluid leak can result in reduced braking. 
+
+Safety Risk: 
+Reduced braking can cause an extended stopping distance and increase the risk of a crash. 
+
+Corrective Actions: 
+Hyundai will notify owners by mail and advise you to take your vehicle to a dealership to inspect the underbody, including the brake lines. The dealer will apply an anti-corrosion treatment to certain parts, and replace the brake lines if necessary.",,2023-03-08
+2023125,2017.0,C0525 (20D145 / 20D160 / 60C007),Car,,HYUNDAI,ELANTRA GT,404543.0,Brakes,,Safety TC,,"Issue: 
+Hyundai is conducting a special service campaign that provides anti-corrosion treatment to certain underbody components. Over time, components under the vehicle, including brake lines could corrode. If this happens, a brake line could fail and leak. A brake fluid leak can result in reduced braking. 
+
+Safety Risk: 
+Reduced braking can cause an extended stopping distance and increase the risk of a crash. 
+
+Corrective Actions: 
+Hyundai will notify owners by mail and advise you to take your vehicle to a dealership to inspect the underbody, including the brake lines. The dealer will apply an anti-corrosion treatment to certain parts, and replace the brake lines if necessary.",,2023-03-08
+2025553,2020.0,21C31,SUV,,FORD,ESCAPE,9344.0,Brakes,,Compliance Mfr,,"Issue: 
+Certain vehicles may not meet the minimum stopping requirements of Canadian regulations. In particular, the vehicle may have an extended stopping distance if there is a loss of power brake assist. 
+Note: This recall does not affect vehicles with an electronic brake booster (EBB). This recall replaces Transport Canada recall no. 2021-727. Vehicles that were repaired under that recall don't require this repair. 
+
+Safety Risk: 
+Reduced braking could cause extended stopping distances and increase the risk of a crash. 
+
+Corrective Actions: 
+Ford will notify owners by mail and advise you to take your vehicle to a dealership to replace the front brake pads.",,2025-10-11
+2025553,2021.0,21C31,SUV,,FORD,ESCAPE,9344.0,Brakes,,Compliance Mfr,,"Issue: 
+Certain vehicles may not meet the minimum stopping requirements of Canadian regulations. In particular, the vehicle may have an extended stopping distance if there is a loss of power brake assist. 
+Note: This recall does not affect vehicles with an electronic brake booster (EBB). This recall replaces Transport Canada recall no. 2021-727. Vehicles that were repaired under that recall don't require this repair. 
+
+Safety Risk: 
+Reduced braking could cause extended stopping distances and increase the risk of a crash. 
+
+Corrective Actions: 
+Ford will notify owners by mail and advise you to take your vehicle to a dealership to replace the front brake pads.",,2025-10-11
+2025553,2021.0,21C31,SUV,,FORD,BRONCO,9344.0,Brakes,,Compliance Mfr,,"Issue: 
+Certain vehicles may not meet the minimum stopping requirements of Canadian regulations. In particular, the vehicle may have an extended stopping distance if there is a loss of power brake assist. 
+Note: This recall does not affect vehicles with an electronic brake booster (EBB). This recall replaces Transport Canada recall no. 2021-727. Vehicles that were repaired under that recall don't require this repair. 
+
+Safety Risk: 
+Reduced braking could cause extended stopping distances and increase the risk of a crash. 
+
+Corrective Actions: 
+Ford will notify owners by mail and advise you to take your vehicle to a dealership to replace the front brake pads.",,2025-10-11
+2017055,2017.0,R0125 (71CA04),Car,,HYUNDAI,ELANTRA,3039.0,Brakes,,Safety Mfr,,"On certain vehicles, the diaphragm in brake booster may unseat due to a manufacturing defect. This could result in a vacuum leak in the brake system and a reduction or loss in power brake assist, which would increase pedal effort, and extend stopping distances, which could increase the risk of a crash causing injury and/or damage to property. Correction: Dealers will replace the vehicle brake system’s booster assembly.",,2017-02-07
+2020405,2014.0,RC138,SUV,,KIA,SORENTO,23153.0,Brakes,,Superseded,,"This recall was replaced by Transport Canada Recall No. 2021-278. 
+
+Issue: 
+On certain vehicles, brake fluid can enter the brake Hydraulic Electronic Control Unit (HECU) and cause a short circuit. 
+Note: This problem may cause the ABS warning light to turn on. 
+
+Safety Risk: 
+A short circuit could create a fire risk. 
+
+Corrective Actions: 
+Kia will notify owners by mail and instruct you to take your vehicle to a dealer for an inspection. If there is a brake fluid leak in the HECU, it will be replaced. Kia recommends that you should park your vehicle outdoors, and away from other vehicles or structures until the recall repairs have been completed.",,2020-08-31
+2020405,2015.0,RC138,SUV,,KIA,SORENTO,23153.0,Brakes,,Superseded,,"This recall was replaced by Transport Canada Recall No. 2021-278. 
+
+Issue: 
+On certain vehicles, brake fluid can enter the brake Hydraulic Electronic Control Unit (HECU) and cause a short circuit. 
+Note: This problem may cause the ABS warning light to turn on. 
+
+Safety Risk: 
+A short circuit could create a fire risk. 
+
+Corrective Actions: 
+Kia will notify owners by mail and instruct you to take your vehicle to a dealer for an inspection. If there is a brake fluid leak in the HECU, it will be replaced. Kia recommends that you should park your vehicle outdoors, and away from other vehicles or structures until the recall repairs have been completed.",,2020-08-31
+2021278,2014.0,RC146,SUV,,KIA,SORENTO,23153.0,Brakes,,Safety Mfr,,"Issue: 
+On certain vehicles, brake fluid can enter the brake Hydraulic Electronic Control Unit (HECU) and cause a short circuit. 
+Note: This recall replaces RC138 (Transport Canada recall 2020-405). Vehicles that were repaired under that recall also require this repair. 
+
+Safety Risk: 
+A short circuit could create a fire risk. 
+
+Corrective Actions: 
+Kia will notify owners by mail and instruct you to take your vehicle to a dealer to have the HECU inspected and replaced if necessary. The dealer will also replace the ABS multi-fuse. Kia recommends that you should park your vehicle outdoors, and away from other vehicles or structures until the recall repairs have been completed.",,2021-05-12
+2021278,2015.0,RC146,SUV,,KIA,SORENTO,23153.0,Brakes,,Safety Mfr,,"Issue: 
+On certain vehicles, brake fluid can enter the brake Hydraulic Electronic Control Unit (HECU) and cause a short circuit. 
+Note: This recall replaces RC138 (Transport Canada recall 2020-405). Vehicles that were repaired under that recall also require this repair. 
+
+Safety Risk: 
+A short circuit could create a fire risk. 
+
+Corrective Actions: 
+Kia will notify owners by mail and instruct you to take your vehicle to a dealer to have the HECU inspected and replaced if necessary. The dealer will also replace the ABS multi-fuse. Kia recommends that you should park your vehicle outdoors, and away from other vehicles or structures until the recall repairs have been completed.",,2021-05-12

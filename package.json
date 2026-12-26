@@ -8,7 +8,7 @@
     "packages/*"
   ],
   "scripts": {
-    "format:check": "prettier --check . && .venv/bin/ruff format --check services tests && .venv/bin/ruff check services tests",
+    "format:check": "prettier --check . && .venv/bin/ruff format --check services tests ingest && .venv/bin/ruff check services tests ingest",
     "typecheck": "tsc --noEmit",
     "build": "vite build apps/web --base=/AutoMedic/",
     "test": ".venv/bin/python -m pytest -v",

@@ -1,0 +1,52 @@
+name: Recall snapshot
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - ingest/**
+      - data/sources.json
+      - .github/workflows/ingest.yml
+permissions:
+  contents: read
+concurrency:
+  group: ingest-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  recalls:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: "3.11.14"
+      - run: python -m pip install -r requirements.txt
+      - name: Download the official file and build a snapshot
+        run: python -m ingest.recalls --out "$RUNNER_TEMP/first"
+      - name: Build it again and require the same version
+        run: |
+          python -m ingest.recalls --source "$RUNNER_TEMP/first/source.csv" --out "$RUNNER_TEMP/second"
+          python - <<'PY'
+          import json, os, sqlite3
+          from ingest.corpus import find_recalls, load, prepare
+          one, two = (
+              json.load(open(f"{os.environ['RUNNER_TEMP']}/{n}/recalls.json"))
+              for n in ("first", "second")
+          )
+          assert one["records"] == two["records"]
+          db = sqlite3.connect(":memory:")
+          prepare(db)
+          assert load(db, one) and not load(db, two)
+          found = find_recalls(db, "Hyundai", "Elantra", 2017)
+          assert "2017-055" in [r["number"] for r in found]
+          print("Repeated import is stable")
+          PY
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: recall-snapshot
+          retention-days: 14
+          path: |
+            ${{ runner.temp }}/first/recalls.json
+            ${{ runner.temp }}/first/manifest.json

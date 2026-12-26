@@ -1,0 +1,14 @@
+{
+  "transport-canada-recalls": {
+    "title": "Vehicle Recalls Database",
+    "publisher": "Transport Canada",
+    "market": "CA",
+    "url": "https://opendatatc.tc.canada.ca/vrdb_full_monthly.csv",
+    "page": "https://open.canada.ca/data/en/dataset/1ec92326-47ef-4110-b7ca-959fab03f96d",
+    "licence": "Open Government Licence - Canada",
+    "licenceUrl": "https://open.canada.ca/en/open-government-licence-canada",
+    "attribution": "Contains information licensed under the Open Government Licence – Canada.",
+    "reuse": "English recall text and vehicle scope may be stored with attribution.",
+    "maxBytes": 400000000
+  }
+}
