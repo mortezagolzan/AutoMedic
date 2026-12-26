@@ -10,10 +10,17 @@ const base = import.meta.env.VITE_API_BASE_URL;
 const api = base === "/" ? window.location.origin : base?.replace(/\/$/, "");
 const starting = "Starting AutoMedic. This can take about a minute…";
 let warming: Promise<void> | undefined;
+// Browser extensions can block the readiness check. The chat must work without it.
+let unchecked = false;
+// Without a readiness check, the request itself may have to wait for a cold start.
+const patience = (ms: number) =>
+  AbortSignal.timeout(unchecked ? Math.max(ms, 100_000) : ms);
 function ready() {
+  if (unchecked) return Promise.resolve();
   if (warming) return warming;
   warming = (async () => {
     const deadline = Date.now() + 100_000;
+    let refused = 0;
     while (Date.now() < deadline) {
       try {
         const response = await fetch(api + "/health", {
@@ -21,9 +28,15 @@ function ready() {
           signal: AbortSignal.timeout(8000),
           cache: "no-store",
         });
+        refused = 0;
         if (response.ok && (await response.json()).status === "ready") return;
-      } catch {
+      } catch (error) {
         // During a cold start the platform may serve HTML or close the connection.
+        // Repeated network errors mean the check is blocked, so send the message anyway.
+        if (error instanceof TypeError && ++refused === 2) {
+          unchecked = true;
+          return;
+        }
       }
       await new Promise((resolve) => setTimeout(resolve, 2000));
     }
@@ -74,7 +87,7 @@ function Chat() {
         const r = await fetch(api + "/v1/session", {
           method: "DELETE",
           headers: { Authorization: "Bearer " + old },
-          signal: AbortSignal.timeout(15000),
+          signal: patience(15000),
         });
         if (!r.ok && r.status !== 401) throw Error();
       } catch {
@@ -108,7 +121,7 @@ function Chat() {
       if (!token.current) {
         const r = await fetch(api + "/v1/sessions", {
           method: "POST",
-          signal: AbortSignal.timeout(7000),
+          signal: patience(7000),
         });
         if (!r.ok) throw Error();
         token.current = (await r.json()).token;
@@ -120,7 +133,7 @@ function Chat() {
           Authorization: "Bearer " + token.current,
         },
         body: JSON.stringify({ turnId, text: question, locale: "en-CA" }),
-        signal: AbortSignal.timeout(45000),
+        signal: patience(45000),
       });
       if (!r.ok) {
         setStatus(

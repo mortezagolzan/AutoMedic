@@ -88,3 +88,19 @@ test("Recover when a readiness request stalls", async ({ page }) => {
     timeout: 20000,
   });
 });
+
+test("Chat when an extension blocks the readiness check", async ({ page }) => {
+  await page.route("**/health", (route) => route.abort("blockedbyclient"));
+  await page.goto("./");
+  const input = page.getByRole("textbox", { name: "Message" });
+  await input.fill(cases[1].turns[0]);
+  await input.press("Enter");
+  await expect(page.getByText(/What engine size/)).toBeVisible({
+    timeout: 10000,
+  });
+  await input.fill(cases[1].turns[1]);
+  await input.press("Enter");
+  await expect(page.getByRole("link", { name: /20-FL-001H/ })).toBeVisible();
+  await page.getByRole("button", { name: "Reset chat" }).click();
+  await expect(page.getByText(/What engine size/)).toHaveCount(0);
+});
