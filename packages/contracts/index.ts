@@ -18,6 +18,10 @@ export const facts = z.strictObject({
     .string()
     .regex(/^[PBCU]\d{4}$/)
     .optional(),
+  topic: z
+    .string()
+    .regex(/^[a-z-]{2,20}$/)
+    .optional(),
   system: z.enum(["brakes", "ignition", "all"]).optional(),
   recalls: z.boolean().optional(),
 });
@@ -60,7 +64,8 @@ export const recall = z
     number: z.string().regex(/^\d{4}-\d{3}$/),
     market: z.literal("CA"),
     issued: z.iso.date(),
-    system: z.enum(["brakes", "ignition"]),
+    system: z.enum(["brakes", "ignition", "other"]),
+    component: z.string().min(1).max(60),
     text: z.string().min(1).max(4000),
     url: z.string(),
     year: z.number().int(),
@@ -76,6 +81,11 @@ export const recall = z
   });
 export type Recall = z.infer<typeof recall>;
 export const results = z.strictObject({ bulletins: z.array(evidence).max(1) });
+export const note = z.strictObject({
+  title: z.string(),
+  causes: z.array(z.string()).min(1).max(6),
+  stop: z.string(),
+});
 export const finding = z
   .strictObject({
     possibleCauses: z.array(
@@ -85,7 +95,8 @@ export const finding = z
       }),
     ),
     notes: z.array(z.string()).default([]),
-    recalls: z.array(recall).max(5).default([]),
+    guidance: note.optional(),
+    recalls: z.array(recall).max(40).default([]),
     unknowns: z.array(z.string()),
     mechanicQuestion: z.string(),
     componentIds: z.array(z.string()),
@@ -108,6 +119,7 @@ export const block = z.discriminatedUnion("type", [
   z.strictObject({ type: z.literal("question"), text: z.string() }),
   z.strictObject({ type: z.literal("source"), source: evidence }),
   z.strictObject({ type: z.literal("recall"), recall }),
+  z.strictObject({ type: z.literal("note"), note }),
 ]);
 export const answer = z.strictObject({
   turnId: id,

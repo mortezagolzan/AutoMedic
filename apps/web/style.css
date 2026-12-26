@@ -199,3 +199,13 @@ small {
     padding: 10px 0;
   }
 }
+.note p,
+.note ul {
+  margin: 4px 0;
+}
+.note ul {
+  padding-left: 20px;
+}
+.recall summary {
+  cursor: pointer;
+}

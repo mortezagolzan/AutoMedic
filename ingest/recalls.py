@@ -83,7 +83,7 @@ def parse(row):
 def system(row):
     if row["system"] == "Brakes":
         return "brakes"
-    return "ignition" if IGNITION.search(row["text"]) else None
+    return "ignition" if IGNITION.search(row["text"]) else "other"
 
 
 def normalize(rows):
@@ -112,15 +112,13 @@ def normalize(rows):
         seen.add((number, vehicle))
         vehicles[number].add(vehicle)
 
-    chosen = {n: s for n, row in groups.items() if (s := system(row))}
+    chosen = {n: system(row) for n, row in groups.items()}
     replaced = {}
     for number in list(chosen):
         match = REPLACED.search(groups[number]["text"])
         target = "".join(match.groups()) if match else None
         if groups[number]["type"] == "Superseded" and target in groups:
             replaced[number] = target
-            # Keep the replacement even if it is filed under another system.
-            chosen.setdefault(target, chosen[number])
 
     records = []
     for number, name in sorted(chosen.items()):
@@ -147,9 +145,7 @@ def normalize(rows):
                 "vehicles": [list(v) for v in current],
             }
         )
-    kept = sum(len(vehicles[n]) for n in chosen)
-    counts["outOfScope"] += len(seen) - kept
-    counts["accepted"] = kept - counts["replacedVehicles"]
+    counts["accepted"] = len(seen) - counts["replacedVehicles"]
     counts["recalls"] = len(records)
     total = sum(
         counts[k]
@@ -168,7 +164,7 @@ def normalize(rows):
 
 def coverage(records):
     table = {}
-    for name in ("brakes", "ignition"):
+    for name in ("brakes", "ignition", "other"):
         found = [r for r in records if r["system"] == name]
         cars = [v for r in found for v in r["vehicles"]]
         table[name] = {

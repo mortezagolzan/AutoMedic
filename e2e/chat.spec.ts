@@ -113,7 +113,9 @@ test("Show a Canadian recall with an external VIN check", async ({ page }) => {
   await expect(
     page.getByRole("link", { name: /Transport Canada recall 2017-055/ }),
   ).toHaveAttribute("href", /rn=2017055$/);
-  await expect(page.getByText(/model and year match only/)).toBeVisible();
+  await expect(
+    page.getByText(/model and year match only/).first(),
+  ).toBeVisible();
   await expect(page.getByText(/Open Government Licence/)).toBeVisible();
   await expect(
     page.getByRole("link", { name: /Check your VIN/ }),
@@ -149,4 +151,30 @@ test("Show recalls for another make and ask when the make is unclear", async ({
   await input.fill("Any recalls for my Grand Caravan?");
   await input.press("Enter");
   await expect(page.getByText(/Chrysler or Dodge/)).toBeVisible();
+});
+
+test("Give general help for an everyday problem", async ({ page }) => {
+  await page.goto("./");
+  const input = page.getByRole("textbox", { name: "Message" });
+  await input.fill("My AC blows warm air");
+  await input.press("Enter");
+  await expect(page.getByText("Air conditioning not cooling")).toBeVisible();
+  await expect(page.getByText(/not a diagnosis/)).toBeVisible();
+  await input.fill("2022 Ford Maverick, any recalls?");
+  await input.press("Enter");
+  await expect(
+    page.getByRole("link", { name: /Transport Canada recall/ }),
+  ).toHaveCount(30);
+  await expect(page.getByRole("link", { name: /Check your VIN/ })).toHaveCount(
+    1,
+  );
+  await page.getByText("What the recall says").first().click();
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  ).toBe(true);
+  await page.screenshot({
+    path: "review/help-" + test.info().project.name + ".png",
+  });
 });

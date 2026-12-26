@@ -1,6 +1,6 @@
 import re
 
-from services.common import Facts
+from services.common import NOTES, Facts
 from services.vehicles import YEARS, makers, recognize, related, show
 
 EMERGENCY = "Stop as safely as possible. Avoid further driving. If you are in immediate danger, call 911 in Canada as soon as it is safe to do so. Arrange roadside assistance or a tow."
@@ -16,6 +16,15 @@ def urgent(text):
     return bool(
         DANGER.search(" ".join(text.lower().replace("’", "").replace("'", "").split()))
     )
+
+
+PROBLEMS = [(name, re.compile(note["match"])) for name, note in NOTES.items()]
+
+
+def problem(text):
+    """The general note that fits this message, if any."""
+    s = text.upper().replace("’", "'")
+    return next((name for name, words in PROBLEMS if words.search(s)), None)
 
 
 def vehicle(text, prior, year):
@@ -49,6 +58,7 @@ def vehicle(text, prior, year):
         prior = Facts(
             system=prior.system,
             recalls=prior.recalls,
+            topic=prior.topic,
             year=prior.year if close else None,
         )
     return {"make": make, "model": model}, prior
@@ -72,13 +82,17 @@ def extract(text: str, prior: Facts):
         r"\bIGNITION\b|\bSPARK PLUG|\bCOILS?\b|\bMISFIR|\bSHAK|\bIDLE\b|\bP030\d\b", s
     )
     asked = re.search(r"\bRECALL", s)
+    topic = problem(text)
     # A short reply such as "2.0 L" keeps the current topic.
-    if brakes or ignition or asked:
+    if brakes or ignition or asked or topic:
+        changes["topic"] = topic
         changes["recalls"] = bool(asked)
         if brakes and ignition:
             changes["system"] = None
         elif brakes:
             changes["system"] = "brakes"
+        elif ignition:
+            changes["system"] = "ignition"
         else:
-            changes["system"] = "ignition" if ignition else "all"
+            changes["system"] = "all" if asked else None
     return Facts.model_validate(prior.model_dump() | changes)

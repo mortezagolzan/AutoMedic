@@ -61,7 +61,10 @@ def test_row_order_and_repeats_do_not_change_the_version(snapshot):
 
 def test_similar_model_names_stay_separate(db, snapshot):
     load(db, snapshot)
-    assert numbers(find_recalls(db, "Hyundai", "Elantra GT", 2017)) == ["2023-125"]
+    assert numbers(find_recalls(db, "Hyundai", "Elantra GT", 2017)) == [
+        "2023-125",
+        "2022-244",
+    ]
     assert find_recalls(db, "Hyundai", "Elantra", 2016) == []
     assert find_recalls(db, "Hyundai", "Elantra", 2017, "ignition") == []
 

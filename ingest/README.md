@@ -4,7 +4,7 @@
 
 - `recalls.json` holds the cleaned recalls and their vehicles.
 - `manifest.json` records the source, licence, checksum, retrieval time, row counts, rejection reasons and coverage.
-- `vehicles.json` lists every make, model and year the file mentions, including cars with no recall in scope. The chat uses it to recognize car names.
+- `vehicles.json` lists every make, model and year the file mentions. The chat uses it to recognize car names.
 
 The [Recall snapshot workflow](../.github/workflows/ingest.yml) does this on GitHub and keeps the files for 14 days. To update the app, download them, copy `vehicles.json` to `data/` and run:
 
@@ -16,7 +16,7 @@ python -m ingest.seed recalls.json > data/recalls.sql
 
 ## Rules
 
-- **Scope:** brake recalls, and recalls whose text mentions an ignition coil, spark plug or misfire. Cars, SUVs, light trucks, vans and minivans from model year 2008.
+- **Scope:** every recall for cars, SUVs, light trucks, vans and minivans from model year 2008. Brake recalls, and recalls whose text mentions an ignition coil, spark plug or misfire, are tagged so the chat can answer brake questions.
 - **Same data, same version:** the version is a hash of the cleaned records, so repeating an import changes nothing.
 - **Model names match exactly:** an Elantra GT recall is not shown for an Elantra. The answer names similar listings so the driver can choose.
 - **Replaced recalls:** a vehicle is removed from an old recall only when the newer recall lists that same vehicle.

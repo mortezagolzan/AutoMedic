@@ -53,6 +53,7 @@ async def recalls(vehicle: RecallQuery):
         recalls=[
             Recall(
                 **{k: r[k] for k in fields},
+                component=r["sourceSystem"],
                 year=vehicle.year,
                 make=vehicle.make,
                 model=vehicle.model,

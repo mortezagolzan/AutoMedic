@@ -14,6 +14,7 @@ from pydantic import TypeAdapter, ValidationError
 
 from services.a2a import CARD, DISCOVERY, Control, Send, Task
 from services.common import (
+    NOTES,
     RECALL_TOOL,
     REVISION,
     TLS,
@@ -59,27 +60,34 @@ async def card(request: Request):
     return CARD
 
 
+def asked(facts):
+    return facts.recalls or facts.system == "brakes"
+
+
+def count(number, label=""):
+    return f"{number} {label}recall{'' if number == 1 else 's'}"
+
+
 def wanted(facts):
     """Bulletins cover ignition codes. Recalls answer brake or recall questions."""
     bulletin = recall = None
     if facts.system not in ("brakes", "all"):
         with suppress(ValidationError):
             bulletin = Query.model_validate(
-                facts.model_dump(exclude={"system", "recalls"})
+                facts.model_dump(exclude={"system", "recalls", "topic"})
             )
-    if facts.recalls or facts.system == "brakes":
+    # A general note also says how many recalls the car has.
+    if asked(facts) or (facts.topic and not bulletin):
         with suppress(ValidationError):
             recall = RecallQuery(
                 year=facts.year,
                 make=facts.make,
                 model=facts.model,
-                # Only a brake question narrows the list. Never hide other recalls.
-                system="brakes" if facts.system == "brakes" else None,
             )
     return bulletin, recall
 
 
-async def lookup(bulletin, recall):
+async def lookup(bulletin, recall, required=False):
     """Return the bulletin and the recalls. A failed recall check returns None for it."""
     if not bulletin and not recall:
         return None, None
@@ -126,7 +134,7 @@ async def lookup(bulletin, recall):
                     raise ValueError("Recall for another vehicle")
             except (ValueError, McpError):
                 found = None
-                if not bulletin:
+                if required:
                     raise
     if item and (
         bulletin.code not in item.codes
@@ -152,6 +160,15 @@ def missing(facts):
     return "Which make, model and year is your vehicle? Please ask about one at a time."
 
 
+def matching(facts, found):
+    """A brake question lists brake recalls and only counts the others."""
+    if not found:
+        return []
+    return [
+        r for r in found.recalls if facts.system != "brakes" or r.system == "brakes"
+    ]
+
+
 def recall_answer(facts, query, found):
     """Notes and caveats for the recall part of an answer."""
     label = "brake " if facts.system == "brakes" else ""
@@ -166,12 +183,17 @@ def recall_answer(facts, query, found):
     if not found:
         return ["Recall data is unavailable right now. Please try again later."], []
     car = f"{query.year} {query.make} {query.model}"
-    count = len(found.recalls)
+    shown = matching(facts, found)
+    rest = len(found.recalls) - len(shown)
     notes = [
-        f"Transport Canada lists {count} {label}recall{'' if count == 1 else 's'} for the {car} in this demo’s data."
-        if count
+        f"Transport Canada lists {count(len(shown), label)} for the {car} in this demo’s data."
+        if shown
         else f"This demo’s data has no {label}recall for the {car}. That does not mean there are none, and Transport Canada may use a slightly different model name."
     ]
+    if rest:
+        notes.append(
+            f"This car also has {count(rest, 'other ')}. Ask “any recalls?” to see them all."
+        )
     if others := related(query.make, query.model, query.year):
         notes.append(
             f"Transport Canada lists these separately: {', '.join(others)}. If yours is one of them, ask again with that name."
@@ -183,7 +205,7 @@ def recall_answer(facts, query, found):
     )
     caveats = [
         f"This checks model and year only, using data from {found.dataDate}. It cannot tell whether your car is affected or already repaired. {checker}: please don’t enter it here.",
-        "Only recalls for brakes and some ignition faults are included. Others may exist.",
+        "Very new recalls may be missing, so others may exist.",
     ]
     if label:
         caveats.insert(
@@ -191,6 +213,34 @@ def recall_answer(facts, query, found):
             "A recall does not show what is causing a noise or symptom. If your brakes feel weak or the pedal changes, avoid driving and arrange a tow.",
         )
     return notes, caveats
+
+
+def general(facts, recall, found, finding, asking):
+    """Add general guidance when no bulletin explains the problem."""
+    note = NOTES.get(facts.topic)
+    gap = facts.code or facts.topic == "misfire"
+    if not note:
+        if not asking and not gap:
+            finding["unknowns"] = [
+                "I did not recognize the problem. Describe what the car does, such as a noise, smell, warning light or shake. You can also ask about recalls with a make, model and year."
+            ]
+        return finding
+    finding["guidance"] = {k: note[k] for k in ("title", "causes", "stop")}
+    if asking:
+        return finding
+    finding["mechanicQuestion"] = note["ask"]
+    if not gap:
+        finding["unknowns"] = []
+    if found and found.recalls:
+        car = f"{recall.year} {recall.make} {recall.model}"
+        finding["notes"] = [
+            f"Transport Canada lists {count(len(found.recalls))} for the {car}. Ask “any recalls?” to see them."
+        ]
+    elif not recall:
+        finding["unknowns"].append(
+            "Tell me the make, model and year to check Canadian recalls too."
+        )
+    return finding
 
 
 async def assess(msg):
@@ -212,7 +262,9 @@ async def assess(msg):
     facts = msg.parts[0].data.facts
     try:
         bulletin, recall = wanted(facts)
-        source, found = await lookup(bulletin, recall)
+        source, found = await lookup(
+            bulletin, recall, required=not bulletin and asked(facts)
+        )
     except (
         httpx.HTTPError,
         ValueError,
@@ -225,7 +277,7 @@ async def assess(msg):
             "TASK_STATE_FAILED",
             "Source unavailable. Try again later or ask a technician.",
         )
-    asking = facts.recalls or facts.system == "brakes"
+    asking = asked(facts)
     if asking and not recall and not msg.taskId:
         return notice("TASK_STATE_INPUT_REQUIRED", missing(facts))
     if source and not facts.engine and not msg.taskId:
@@ -259,7 +311,7 @@ async def assess(msg):
     if asking:
         notes, caveats = recall_answer(facts, recall, found)
         finding["notes"] = notes
-        finding["recalls"] = [r.model_dump() for r in found.recalls] if found else []
+        finding["recalls"] = [r.model_dump() for r in matching(facts, found)]
         if not bulletin:
             # A recall question alone has no code to explain.
             finding["unknowns"] = []
@@ -269,6 +321,8 @@ async def assess(msg):
                 else "Are there open recalls for my car, and what does inspection show?"
             )
         finding["unknowns"] += caveats
+    if not finding["sources"]:
+        finding = general(facts, recall, found, finding, asking)
     return {
         **base,
         "status": {"state": "TASK_STATE_COMPLETED"},

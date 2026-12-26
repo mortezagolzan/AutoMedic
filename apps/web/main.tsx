@@ -190,7 +190,8 @@ function Chat() {
       </header>
       <main>
         <div className="mode">
-          Deterministic demo <span>·</span> One US bulletin and Canadian recalls
+          Deterministic demo <span>·</span> General car help and Canadian
+          recalls
         </div>
         {!api ? (
           <section>
@@ -255,6 +256,20 @@ function Chat() {
                               {b.source.id} · {b.source.applicability}
                             </span>
                           </a>
+                        ) : b.type === "note" ? (
+                          <div key={j} className="source note">
+                            <b>{b.note.title}</b>
+                            <span>General information, not a diagnosis</span>
+                            <p>Possible causes:</p>
+                            <ul>
+                              {b.note.causes.map((cause) => (
+                                <li key={cause}>{cause}</li>
+                              ))}
+                            </ul>
+                            <p>
+                              <strong>Safety:</strong> {b.note.stop}
+                            </p>
+                          </div>
                         ) : b.type === "recall" ? (
                           <div key={j} className="source recall">
                             <a
@@ -265,28 +280,40 @@ function Chat() {
                               <b>Transport Canada recall {b.recall.number} ↗</b>
                             </a>
                             <span>
-                              Issued {b.recall.issued} · {b.recall.year}{" "}
-                              {b.recall.make} {b.recall.model} · model and year
-                              match only
+                              {b.recall.component} · Issued {b.recall.issued} ·{" "}
+                              {b.recall.year} {b.recall.make} {b.recall.model} ·
+                              model and year match only
                             </span>
-                            <p>{b.recall.text}</p>
-                            {b.recall.vinCheckUrl ? (
-                              <a
-                                href={b.recall.vinCheckUrl}
-                                target="_blank"
-                                rel="noreferrer"
-                              >
-                                Check your VIN on the manufacturer’s site ↗
-                              </a>
-                            ) : (
-                              <span>
-                                A {b.recall.make} dealer can check your VIN.
-                              </span>
+                            <details
+                              open={
+                                reply.blocks.filter((x) => x.type === "recall")
+                                  .length <= 3
+                              }
+                            >
+                              <summary>What the recall says</summary>
+                              <p>{b.recall.text}</p>
+                            </details>
+                            {reply.blocks[j + 1]?.type !== "recall" && (
+                              <>
+                                {b.recall.vinCheckUrl ? (
+                                  <a
+                                    href={b.recall.vinCheckUrl}
+                                    target="_blank"
+                                    rel="noreferrer"
+                                  >
+                                    Check your VIN on the manufacturer’s site ↗
+                                  </a>
+                                ) : (
+                                  <span>
+                                    A {b.recall.make} dealer can check your VIN.
+                                  </span>
+                                )}
+                                <span>
+                                  Contains information licensed under the Open
+                                  Government Licence – Canada.
+                                </span>
+                              </>
                             )}
-                            <span>
-                              Contains information licensed under the Open
-                              Government Licence – Canada.
-                            </span>
                           </div>
                         ) : (
                           <p key={j}>{b.text}</p>

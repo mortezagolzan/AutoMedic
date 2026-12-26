@@ -14,9 +14,9 @@ QUERIES = {
         "recalls": """
  SELECT json_extract(c.manifest,'$.retrievedAt') AS retrieved,
  (SELECT json_group_array(json(record)) FROM (
-   SELECT r.record FROM recall_vehicles v JOIN recalls r ON r.version=v.version AND r.id=v.id
+   SELECT json_remove(r.record,'$.vehicles') AS record FROM recall_vehicles v JOIN recalls r ON r.version=v.version AND r.id=v.id
    WHERE v.version=a.version AND v.make=? AND v.model=? AND v.year=? AND (?='' OR v.system=?)
-   GROUP BY r.id ORDER BY r.id DESC LIMIT 5)) AS records
+   GROUP BY r.id ORDER BY r.id DESC LIMIT 40)) AS records
  FROM corpus_active a JOIN corpus_versions c ON c.source=a.source AND c.version=a.version
  WHERE a.source='transport-canada-recalls'
 """,

@@ -22,6 +22,7 @@ from services.common import (
     TTL,
     Answer,
     Facts,
+    NoteBlock,
     RecallBlock,
     Source,
     Text,
@@ -30,7 +31,7 @@ from services.common import (
     trace,
     uid,
 )
-from services.policy import EMERGENCY, extract, urgent
+from services.policy import EMERGENCY, extract, problem, urgent
 from services.store import Store, StoreError
 
 db = database("coordinator")
@@ -110,8 +111,9 @@ def safety(state: State):
 
     if re.search(
         r"\b(price|prices|shop|booking|buy|cost|parts?)\b", turn.text, re.IGNORECASE
-    ) and not re.search(
-        r"shak|idle|misfir|P\d{4}|squeal|grind|recall", turn.text, re.IGNORECASE
+    ) and not (
+        problem(turn.text)
+        or re.search(r"shak|idle|P\d{4}|grind|squeal|recall", turn.text, re.IGNORECASE)
     ):
         return {
             "answer": Answer(
@@ -119,7 +121,7 @@ def safety(state: State):
                 status="unavailable",
                 blocks=[
                     Text(
-                        text="This demo only checks one ignition bulletin. Prices, shops and appointments are unavailable."
+                        text="Prices, shops and appointments are not available in this demo. I can help with car problems and Canadian recalls."
                     )
                 ],
             )
@@ -134,10 +136,15 @@ async def diagnose(state: State):
         task = await agent.call(state["owner"], rpc)
         if isinstance(task, CompleteTask):
             f = task.artifacts[0].parts[0].data
-            blocks = [Text(text=t) for t in f.notes]
+            # Say first that a code has no matching evidence.
+            gaps = [t for t in f.unknowns if t.startswith("Evidence gap")]
+            blocks = [Text(text=t) for t in gaps]
+            if f.guidance:
+                blocks.append(NoteBlock(note=f.guidance))
+            blocks.extend(Text(text=t) for t in f.notes)
             blocks.extend(RecallBlock(recall=r) for r in f.recalls)
             blocks.extend(Text(text=c.description) for c in f.possibleCauses)
-            blocks.extend(Text(text=t) for t in f.unknowns)
+            blocks.extend(Text(text=t) for t in f.unknowns if t not in gaps)
             blocks.append(Text(text="Ask a technician · " + f.mechanicQuestion))
             blocks.extend(Source(source=s) for s in f.sources)
             return {

@@ -42,10 +42,13 @@ def to_sql(snapshot):
     ]
     for r in records:
         lines.append(insert("recalls", name, r["id"], canonical(r)))
-        lines += [
-            insert("recall_vehicles", name, *v, r["system"], r["id"])
-            for v in r["vehicles"]
-        ]
+    # Each recall already lists its vehicles, so the index is built from them.
+    lines.append(
+        "INSERT OR IGNORE INTO recall_vehicles"
+        " SELECT r.version, json_extract(v.value,'$[0]'), json_extract(v.value,'$[1]'),"
+        " json_extract(v.value,'$[2]'), json_extract(r.record,'$.system'), r.id"
+        f" FROM recalls r, json_each(r.record,'$.vehicles') v WHERE r.version={quote(name)};"
+    )
     lines.append(
         f"INSERT INTO corpus_active VALUES ({quote(source)}, {quote(name)}, NULL)"
         " ON CONFLICT(source) DO UPDATE SET previous=version, version=excluded.version"
