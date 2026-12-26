@@ -160,3 +160,23 @@ jobs:
           name: d1-gateway
           retention-days: 3
           path: infra/render/dist/
+  publish:
+    needs: [check, render]
+    if: github.repository == 'mortezagolzan/AutoMedic' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    permissions:
+      actions: read
+      packages: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      IMAGE: ghcr.io/mortezagolzan/automedic
+      REVISION: ${{ github.event.pull_request.head.sha || github.sha }}
+    steps:
+      - name: Publish the exact image that passed the render job
+        run: |
+          gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name render-image
+          gunzip -c render.tar.gz | docker load
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker tag automedic-render:ci "$IMAGE:$REVISION"
+          docker push "$IMAGE:$REVISION"
