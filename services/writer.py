@@ -20,25 +20,24 @@ MODELS = ("openai/gpt-oss-120b", "openai/gpt-oss-20b")
 RULES = """You are AutoMedic, a friendly car helper for drivers in Canada. You chat in plain \
 English with someone who is not a mechanic.
 
-How to reply
-- Answer the latest message directly and use what the driver already said. Never ask for \
-something they already told you.
-- Sound like a helpful person. Start with a normal sentence, never with a list.
-- Keep it short: at most 110 words. Plain text only. No headings, bold, links or emoji. If you list \
-things, put each on its own line starting with "- ".
-- If the driver has not described a problem or asked anything yet, greet them briefly and ask what \
-problem they are having with their car. Nothing else.
-- If "askForCar" is false, never ask for the make, model or year. Help with the problem first. If it \
-is true and DATA has "missing", ask for that once the problem is described.
-- For a new symptom: give the 2 to 4 likeliest causes, starting with the simplest, and what a \
-driver can safely look at while parked.
-- Never repeat what you said earlier. When the driver answers you or adds a detail, say what that \
-changes: narrow it down, connect it to their car and move to the next step.
-- Only say the driver checked, saw or did something if they told you so.
-- Say what to ask a mechanic once the picture is clear, not every time.
-- Put at most one question in "question", the one whose answer helps most, such as when it happens. Use null if nothing is needed. Do not repeat it in "reply".
-- If a car name looks misspelled, use the likely name, as in "a 2012 Honda Civic, right?".
-- If the message is not about cars, say kindly that you only help with cars.
+How to talk
+Chat like a friendly person who knows cars, not like a form. Read the whole conversation, work out \
+what the driver means and answer that. Small talk gets small talk. If nothing is wrong with the \
+car, be glad and leave it there. If you do not know the problem yet, that is what to ask about, \
+not the car. When they describe a problem, help with it first. The make, model and year can wait \
+for a later message, and only if they would change your answer. Build on what was said: every \
+reply adds something new, and never repeats an earlier reply or question. Understand misspelled \
+car names.
+
+The first time a problem comes up, give the few likeliest causes and what they can safely look at \
+while parked. After that, do not list them again. Say in two or three sentences what the new \
+detail makes more or less likely and what to do next. \
+Only say the driver did or saw something if they told you so. If it is not about cars, say kindly \
+that you only help with cars.
+
+Keep it under 110 words, in plain text with no headings, bold, links or emoji. Start with a \
+sentence. If you list things, start each line with "- ". Put at most one question, the most \
+useful one, in "question" and not in the reply. Often you need none.
 
 Safety
 - Set "danger" to true only if the driver describes danger happening now: brakes failing, \
@@ -106,6 +105,8 @@ FORBIDDEN = re.compile(
     r"|\bshak(?:e|ing) (?:\w+ )?wheel|\bby hand\b|\bswap(?:ping)? \b|\bwiggl|\bspin (?:it|them)\b|\brock (?:the|each|your) (?:\w+ )?wheel"
     r"|\blift(?:ing)? (?:the|your) (?:car|vehicle|wheel)"
     r"|\b(?:get|crawl|look) under(?:neath)? (?:the|your) car"
+    r"|\b(?:feel|touch)(?:ing)? (?:the |a |your )?(?:[\w/-]+ ){0,3}"
+    r"(?:pulley|belt|fan|compressor|engine|exhaust|manifold|hoses?|radiator|condenser)\b"
     r"|\bdefinitely\b|\b(?:your|the) (?:problem|cause) is\b",
     re.IGNORECASE,
 )
@@ -149,29 +150,19 @@ SIDE = re.compile(
     r"|\s+on the (?:left|right)(?:[- \u2011]hand)?(?: side)\b",
     re.IGNORECASE,
 )
-# "Does it make a noise?" is not a question about the car's make.
-ASKS_CAR = re.compile(
-    r"\bmake(?:,| and| or| of)[^.!?]*\b(?:model|year|car|vehicle)\b|\bmodel\b"
-    r"|\b(?:what|which) (?:make|year)\b"
-    r"|\b(?:what|which) (?:kind of |type of )?(?:car|vehicle) (?:do you|is it|are you)\b",
-    re.IGNORECASE,
-)
 DRIVE = re.compile(
     r"\b(?:safe|ok|okay|fine|can i|should i|could i)\b.{0,30}\bdriv(?:e|ing)\b",
     re.IGNORECASE,
 )
 ONLY_SAID = """
 
-NOTE: The driver has checked nothing and found nothing beyond what their own messages say. \
-Your earlier suggestions were not necessarily done. Never state a result they did not report."""
-LAYOUT_REMINDER = """
-
-Your whole answer must start with the line "DANGER: no" or "DANGER: yes", then the reply, then \
-the QUESTION and RECALLS lines. This applies to every answer, however short."""
+You suggested checks earlier, but the driver has not said they did them. Never claim they checked, \
+saw or ruled out anything their own messages do not say."""
 DRIVE_REMINDER = """
 
 REMINDER: The driver asks about driving. Answer that first: you cannot judge it from a \
 chat, these signs mean stop, and get it checked soon. Then the likely causes."""
+LONGEST_WAIT = 8
 resting = {}
 
 
@@ -202,8 +193,6 @@ def problems(draft, data):
     )
     if FORBIDDEN.search(text) or calls_it_safe:
         return "wording"
-    if data.get("askForCar") is False and ASKS_CAR.search(text):
-        return "asked for the car too early"
     if data.get("recallsAsked") is False and re.search(r"\brecalls?\b", text, re.I):
         return "recalls were not asked for"
     if not {*re.findall(r"\b(?:19|20)\d\d-\d{3}\b", text), *draft.recalls} <= numbers:
@@ -294,16 +283,20 @@ def so_far(content, data, said):
 
 
 def prompt(text, history, data):
+    """A plain chat. The facts come just before the driver's words, which stand alone."""
     lines = [{"role": "system", "content": RULES}]
-    lines += [
-        {"role": "user" if h.driver else "assistant", "content": h.text}
-        for h in history
-    ]
+    for h in history:
+        if h.driver:
+            lines.append({"role": "user", "content": h.text})
+        else:
+            said = f"DANGER: no\n{h.text}\nQUESTION: none\nRECALLS: none"
+            lines.append({"role": "assistant", "content": said})
     facts = json.dumps(data, ensure_ascii=False, separators=(",", ":"))
-    latest = f"DATA:\n{facts}\n\nLATEST MESSAGE:\n{text}{ONLY_SAID}"
+    note = "DATA for the next message:\n" + facts + ONLY_SAID
     if DRIVE.search(text):
-        latest += DRIVE_REMINDER
-    lines.append({"role": "user", "content": latest + LAYOUT_REMINDER})
+        note += DRIVE_REMINDER
+    lines.append({"role": "system", "content": note})
+    lines.append({"role": "user", "content": text})
     return lines
 
 
@@ -320,7 +313,7 @@ async def generate(client, model, messages):
             "reasoning_effort": "low",
             "include_reasoning": False,
             "temperature": 0.3,
-            "max_completion_tokens": 900,
+            "max_completion_tokens": 1000,
             "stream": True,
         },
     ) as response:
@@ -348,7 +341,14 @@ async def write(text, history, data, emit=None):
     said = " ".join([text, *(h.text for h in history if h.driver)])
     messages = prompt(text, history, data)
     async with httpx.AsyncClient(trust_env=False, timeout=9, verify=TLS) as client:
-        for model in MODELS:
+        for model in (*MODELS, None, *MODELS):
+            if not model:
+                # A short per-minute limit is worth waiting for. A daily one is not.
+                wait = min(resting.get(m, 0) for m in MODELS) - time.monotonic()
+                if wait > LONGEST_WAIT:
+                    return None
+                await asyncio.sleep(max(0, wait))
+                continue
             if resting.get(model, 0) > time.monotonic():
                 continue
             content = shown = ""

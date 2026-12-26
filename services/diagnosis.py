@@ -32,6 +32,7 @@ from services.common import (
     trace,
     uid,
 )
+from services.policy import problem
 from services.store import Store, StoreError
 from services.vehicles import makers, recognize, related, show, vin_check
 from services.writer import write
@@ -240,7 +241,7 @@ def general(text, facts, finding, asking):
     return finding
 
 
-def evidence(facts, first, recall, source, found):
+def evidence(facts, history, recall, source, found):
     """What the model may know. Recall text is shortened: the cards hold the rest."""
     data = {
         "vehicle": {
@@ -250,9 +251,7 @@ def evidence(facts, first, recall, source, found):
         },
         "recallsAsked": facts.recalls,
     }
-    # Help with the problem first. Only a recall question needs the car right away.
-    data["askForCar"] = facts.recalls or not first
-    if data["askForCar"] and not (facts.year and facts.make and facts.model):
+    if facts.recalls and not (facts.year and facts.make and facts.model):
         data["missing"] = missing(facts)
     if not recall:
         # The driver did not ask, or the car is not known yet.
@@ -282,7 +281,9 @@ def evidence(facts, first, recall, source, found):
             "appliesOnlyTo": "certain US 2017 Elantra AD/ADA with the 2.0 L engine",
             "engineKnown": bool(facts.engine),
         }
-    if note := NOTES.get(facts.topic):
+    # Once is enough. Sent again, the model repeats the same causes.
+    told = any(h.driver and problem(h.text) == facts.topic for h in history)
+    if (note := NOTES.get(facts.topic)) and not told:
         data["background"] = {k: note[k] for k in ("title", "causes", "stop")}
     return data
 
@@ -298,7 +299,7 @@ def wants_every_recall(text, facts):
 async def converse(part, recall, source, found, emit=None):
     """Let the model answer, then attach only evidence we hold ourselves."""
     facts = part.facts
-    data = evidence(facts, not part.history, recall, source, found)
+    data = evidence(facts, part.history, recall, source, found)
     written = await write(part.text, part.history, data, emit)
     if not written:
         return None
