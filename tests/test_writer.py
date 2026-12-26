@@ -226,6 +226,7 @@ def test_rules_checked_directly():
         check("No recalls are listed, but others may exist.", {"recalls": []}) is None
     )
     assert check("The 2022 Ford F-150 recalls cover many parts.") is None
+    assert check("The 2022 Ford F\u2011150 recalls cover many parts.") is None
     assert check("I can’t judge whether it is safe to drive from here.") is None
     assert check("It is not safe to drive.") is None
     for unsafe in (
@@ -285,3 +286,14 @@ def test_a_faulty_side_is_not_guessed():
     said = "It gets quieter when I turn left"
     assert without_side(reply, said) == "It may be a wheel bearing, or trim."
     assert without_side(reply, "My front right wheel hums") == reply
+
+
+def test_recall_cards_are_not_repeated_under_later_messages(chat):
+    config, groq = chat
+    groq.plan = says(reply="These are listed for your car.")
+    car = "2017 Hyundai Elantra"
+    assert {r["number"] for r in recalls(ask(config, "any recalls?", car))} == ELANTRA
+    later = ask(config, f"Any recalls for my {car}?", "how much would a repair cost?")
+    assert recalls(later) == []
+    again = ask(config, f"Any recalls for my {car}?", "thanks", "show the recalls")
+    assert {r["number"] for r in recalls(again)} == ELANTRA

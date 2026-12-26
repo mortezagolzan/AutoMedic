@@ -168,7 +168,8 @@ def number(word):
 
 def problems(draft, data):
     """Why this reply cannot be shown, or None."""
-    text = " ".join([draft.reply, draft.question or ""]).replace("’", "'")
+    text = " ".join([draft.reply, draft.question or ""])
+    text = text.replace("’", "'").replace("\u2011", "-")
     listed = data.get("recalls")
     numbers = {r["number"] for r in listed or []}
     if not draft.reply.strip() or len(text) > 1800:

@@ -30,7 +30,7 @@ from services.common import (
     uid,
 )
 from services.store import Store, StoreError
-from services.vehicles import makers, related, show, vin_check
+from services.vehicles import makers, recognize, related, show, vin_check
 from services.writer import write
 
 app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
@@ -291,6 +291,16 @@ def evidence(facts, bulletin, recall, source, found):
     return data
 
 
+def wants_every_recall(text, facts):
+    """A recall question, or the car that answers one. Later messages need no full list."""
+    if not facts.recalls:
+        return False
+    return bool(
+        re.search(r"\brecall|\b(?:19|20)\d\d\b", text, re.IGNORECASE)
+        or recognize(text, None, None, None)
+    )
+
+
 async def converse(part, bulletin, recall, source, found):
     """Let the model answer, then attach only evidence we hold ourselves."""
     facts = part.facts
@@ -299,13 +309,14 @@ async def converse(part, bulletin, recall, source, found):
     if not written:
         return None
     current = found if recall and recall.year >= FIRST_RECALL_YEAR else None
-    if facts.recalls:
+    every = wants_every_recall(part.text, facts)
+    if every:
         cards = matching(facts, current)
     else:
         chosen = set(written.recalls)
         cards = [r for r in current.recalls if r.number in chosen] if current else []
     notes = []
-    if cards or (facts.recalls and current):
+    if cards or (every and current):
         notes.append(
             f"Recalls are matched by model and year only, from data dated {found.dataDate}. Newer ones may be missing."
         )
