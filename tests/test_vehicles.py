@@ -107,3 +107,20 @@ def test_vin_checks_are_https_and_every_make_is_listed():
     assert set(YEARS) == set(MAKES)
     for make in json.loads((ROOT / "data/makes.json").read_text()):
         assert make.get("vinCheckUrl", "https://").startswith("https://")
+
+
+@pytest.mark.parametrize(
+    ("text", "make", "model"),
+    [
+        ("civix 2012", "Honda", "Civic"),
+        ("2017 hyundai elentra", "Hyundai", "Elantra"),
+        ("2015 toyta corola", "Toyota", "Corolla"),
+        ("2018 honda acord", "Honda", "Accord"),
+        ("in summer 2012 it stalled", None, None),
+        ("steering since 2012", None, None),
+        ("civil 2012", None, None),
+    ],
+)
+def test_a_small_typing_mistake_still_finds_the_car(text, make, model):
+    facts = extract(text, Facts())
+    assert (facts.make, facts.model) == (make, model)

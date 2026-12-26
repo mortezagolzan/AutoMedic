@@ -55,31 +55,28 @@ def test_note_without_a_car(service):  # noqa: F811
     answer = ask(service, "My AC blows warm air")
     (note,) = notes(answer)
     assert note["title"] == "Air conditioning not cooling"
-    assert "make, model and year" in words(answer)
+    assert "make, model" not in words(answer)
     assert "Evidence gap" not in words(answer)
 
 
-def test_note_counts_recalls_and_the_driver_can_open_them(service):  # noqa: F811
+def test_note_stays_on_the_problem_until_recalls_are_asked_for(service):  # noqa: F811
     first = ask(service, "My AC blows warm air", "2018 Honda Civic")
     assert notes(first)
     assert not recalls(first)
-    assert "for the 2018 Honda Civic" in words(first)
-    assert "any recalls?" in words(first)
     opened = ask(service, "My AC blows warm air", "2018 Honda Civic", "any recalls?")
     assert recalls(opened)
     assert not notes(opened)
 
 
-def test_brake_noise_gets_a_note_and_brake_recalls(service):  # noqa: F811
+def test_brake_noise_gets_a_note(service):  # noqa: F811
     answer = ask(service, "My 2017 Elantra brakes squeal")
     assert notes(answer)[0]["title"] == "Brake noise or shaking"
-    assert [r["system"] for r in recalls(answer)] == ["brakes"]
 
 
 def test_unknown_problem_says_what_to_add(service):  # noqa: F811
     answer = ask(service, "hello there")
     assert not notes(answer)
-    assert "did not recognize the problem" in words(answer)
+    assert "What problem are you having with your car?" in words(answer)
 
 
 def test_danger_still_wins(service):  # noqa: F811

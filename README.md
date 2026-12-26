@@ -15,9 +15,9 @@ Ask **Any recalls for my 2017 Hyundai Elantra?** to see its recalls from Transpo
 ## How replies are written
 
 1. **Safety rules run first.** A message about failing brakes gets a fixed warning and is never sent to the model.
-2. **We look up the facts:** the vehicle, its Canadian recalls, the reviewed bulletin and a short [background note](data/notes.json).
+2. **We look up the facts:** the vehicle, the reviewed bulletin, its Canadian recalls if the driver asked about them and a short [background note](data/notes.json).
 3. **[Groq](services/writer.py) writes the reply** from those facts and the last few messages. The reply streams to the page sentence by sentence.
-4. **Every sentence is checked before it is shown.** One that names an unknown recall, denies a listed one, gives a price or link, or says a car is safe to drive is removed. Recall cards and links always come from our own data.
+4. **Every sentence is checked before it is shown.** One that brings up recalls nobody asked about, names an unknown recall, denies a listed one, gives a price or link, or says a car is safe to drive is removed. Recall cards and links always come from our own data.
 
 If Groq is down, over its free limit or too little of a reply is left, the chat shows a fixed answer from the same facts. `gpt-oss-120b` is tried first and `gpt-oss-20b` when its limit is reached. The page names the model that wrote each reply. Groq cannot stream its strict JSON output, so the model writes labelled text that our code reads and checks.
 

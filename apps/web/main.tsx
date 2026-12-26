@@ -66,6 +66,39 @@ async function readStream(response: Response, show: (text: string) => void) {
     }
   }
 }
+// Groq finishes faster than anyone can read, so checked text appears word by word.
+function typing(show: (text: string) => void) {
+  let text = "";
+  let shown = 0;
+  let last = false;
+  let done = () => {};
+  const caughtUp = new Promise<void>((resolve) => (done = resolve));
+  const atOnce = matchMedia("(prefers-reduced-motion: reduce)");
+  const timer = setInterval(() => {
+    if (shown < text.length) {
+      const word = text.slice(shown).match(/^\s*\S+/)?.[0].length;
+      // Browsers slow timers in a hidden tab.
+      shown =
+        word && !atOnce.matches && !document.hidden
+          ? shown + word
+          : text.length;
+      show(text.slice(0, shown));
+    } else if (last) stop();
+  }, 35);
+  function stop() {
+    clearInterval(timer);
+    done();
+  }
+  return {
+    write: (next: string) => void (text = next),
+    finish(next: string) {
+      text = next;
+      last = true;
+      return caughtUp;
+    },
+    stop,
+  };
+}
 type Entry = { question: string; writing?: string; reply?: Answer };
 function Chat() {
   const token = useRef("");
@@ -128,6 +161,9 @@ function Chat() {
     setStatus(
       urgent(question) ? emergency : "Checking your car and writing a reply…",
     );
+    const typed = typing((writing) =>
+      setHistory([...previous, { question, writing }]),
+    );
     const timer = setTimeout(() => {
       if (!urgent(question)) setStatus(starting);
     }, 1000);
@@ -169,15 +205,25 @@ function Chat() {
       }
       const type = r.headers.get("content-type") ?? "";
       const reply = type.startsWith("text/event-stream")
-        ? await readStream(r, (writing) =>
-            setHistory([...previous, { question, writing }]),
-          )
+        ? await readStream(r, typed.write)
         : answer.parse(await r.json());
       if (reply.turnId !== turnId) throw Error();
       retry.current = null;
+      if (reply.model) {
+        // Cards follow the words, so stop at the first one.
+        const words = reply.blocks.findIndex((b) => !("text" in b));
+        await typed.finish(
+          reply.blocks
+            .slice(0, words < 0 ? undefined : words)
+            .map((b) => ("text" in b ? b.text : ""))
+            .join("\n"),
+        );
+      }
+      typed.stop();
       setHistory([...previous, { question, reply }]);
       setStatus("");
     } catch {
+      typed.stop();
       setHistory([...previous, { question }]);
       setStatus(
         urgent(question)
@@ -186,6 +232,7 @@ function Chat() {
       );
       setDraft(question);
     } finally {
+      typed.stop();
       clearTimeout(timer);
       setBusy(false);
       input.current?.focus();
@@ -353,8 +400,9 @@ function Chat() {
                       )}
                       {reply.model && (
                         <small className="writer">
-                          Written by AI ({reply.model}). Recall cards come from
-                          Transport Canada.
+                          Written by AI ({reply.model}).
+                          {reply.blocks.some((b) => b.type === "recall") &&
+                            " Recall cards come from Transport Canada."}
                         </small>
                       )}
                     </section>

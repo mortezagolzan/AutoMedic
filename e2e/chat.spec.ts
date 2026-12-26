@@ -280,3 +280,49 @@ test("Show the reply while it is still being written", async ({ page }) => {
     0,
   );
 });
+
+for (const motion of ["no-preference", "reduce"] as const)
+  test(`Type a finished reply word by word, motion ${motion}`, async ({
+    page,
+  }) => {
+    await page.emulateMedia({ reducedMotion: motion });
+    const text = Array.from({ length: 40 }, (_, i) => `word${i}`).join(" ");
+    await page.route("**/v1/chat", (route) => {
+      const turnId = route.request().postDataJSON().turnId;
+      return route.fulfill({
+        contentType: "text/event-stream",
+        headers: { "Access-Control-Allow-Origin": "*" },
+        body: `event: answer\ndata: ${JSON.stringify({
+          turnId,
+          traceId: turnId,
+          status: "completed",
+          urgency: "unknown",
+          model: "gpt-oss-120b",
+          blocks: [{ type: "text", text }],
+        })}\n\n`,
+      });
+    });
+    await page.goto("./");
+    await page.evaluate(() => {
+      const seen = new Set<string>();
+      Object.assign(window, { seen });
+      new MutationObserver(() => {
+        const text = document.querySelector("article section p")?.textContent;
+        if (text) seen.add(text);
+      }).observe(document.body, {
+        childList: true,
+        subtree: true,
+        characterData: true,
+      });
+    });
+    const input = page.getByRole("textbox", { name: "Message" });
+    await input.fill("My AC blows warm air");
+    await input.press("Enter");
+    await expect(page.getByText(/Written by AI/)).toBeVisible();
+    await expect(page.getByText(text)).toBeVisible();
+    const steps = await page.evaluate(
+      () => (window as unknown as { seen: Set<string> }).seen.size,
+    );
+    if (motion === "reduce") expect(steps).toBe(1);
+    else expect(steps).toBeGreaterThan(20);
+  });

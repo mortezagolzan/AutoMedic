@@ -111,6 +111,21 @@ def shared(tmp_path_factory):
         yield config, groq, trace
 
 
+@pytest.fixture(scope="module")
+def another(tmp_path_factory):
+    """A second app, because one app allows 30 new chats a minute."""
+    trace = tmp_path_factory.mktemp("writer") / "trace.jsonl"
+    with running(trace) as (config, groq):
+        yield config, groq
+
+
+@pytest.fixture
+def fresh(another):
+    config, groq = another
+    groq.reset()
+    return config, groq
+
+
 @pytest.fixture
 def chat(shared):
     config, groq, _ = shared
@@ -141,10 +156,11 @@ def test_it_remembers_the_conversation_and_the_car(chat):
     ask(config, "My AC blows warm air", "2018 Honda Civic", "only at red lights")
     messages = groq.seen[-1][1]["messages"]
     said = [m["content"] for m in messages if m["role"] == "user"]
-    assert said[:2] == ["My AC blows warm air", "2018 Honda Civic"]
-    assert "only at red lights" in said[-1]
-    assert '"model":"Civic"' in said[-1]
-    assert '"recalls":[{"number":' in said[-1]
+    assert said == ["My AC blows warm air", "2018 Honda Civic", "only at red lights"]
+    facts = messages[-2]["content"]
+    assert '"model":"Civic"' in facts
+    assert '"recallsAsked":false' in facts
+    assert '"recalls":' not in facts
 
 
 def test_recall_cards_come_from_our_data(chat):
@@ -154,7 +170,8 @@ def test_recall_cards_come_from_our_data(chat):
     assert {r["number"] for r in recalls(answer)} == ELANTRA
     assert "model and year only" in words(answer)
     groq.plan = says(recalls=["2017-055"])
-    answer = ask(config, "My 2017 Elantra pedal feels odd in the cold")
+    car = "Any recalls for my 2017 Hyundai Elantra?"
+    answer = ask(config, car, "which one is about the brakes?")
     assert [r["number"] for r in recalls(answer)] == ["2017-055"]
 
 
@@ -259,6 +276,8 @@ def test_rules_checked_directly():
     assert check("It is not safe to drive.") is None
     for unsafe in (
         "Give each wheel a gentle wiggle.",
+        "Feel the compressor pulley for movement when the AC is on.",
+        "You could touch the upper radiator hose.",
         "Gently shake the wheel by hand.",
         "You could swap the front tires.",
         "It’s safe to drive.",
@@ -295,7 +314,7 @@ def test_only_the_bad_sentence_is_removed():
 
 def test_a_driving_question_is_pointed_out_to_the_model():
     def last(text):
-        return prompt(text, [], {})[-1]["content"]
+        return prompt(text, [], {})[-2]["content"]
 
     assert "REMINDER" in last("It hums. Can I keep driving?")
     assert "REMINDER" in last("is it safe to drive like this")
@@ -327,6 +346,7 @@ def test_recall_cards_are_not_repeated_under_later_messages(chat):
     assert {r["number"] for r in recalls(again)} == ELANTRA
 
 
+GLAD = "Glad to hear it! I am here if you need me."
 LONG = "Warm air may come from low refrigerant or a compressor that does not engage."
 
 
@@ -403,3 +423,55 @@ def test_the_labelled_reply_is_read_strictly():
     for bad in ("Hi.", "DANGER: maybe\nHi.", ""):
         with pytest.raises(ValueError, match="layout"):
             parse(bad)
+
+
+def test_the_model_cannot_bring_up_recalls_by_itself(fresh):
+    config, groq = fresh
+    car = "2022 Ford F-150"
+    recall = recalls(ask(config, f"{car} recalls?"))[0]["number"]
+    extra = f"Recall {recall} may matter. There are recalls for this truck."
+    groq.plan = says(reply=f"{LONG} {extra}", recalls=[recall])
+    for turns in ((f"My {car} AC blows warm",), (f"{car} recalls?", "it has rust")):
+        answer = ask(config, *turns)
+        assert answer["model"] == "gpt-oss-120b"
+        assert not recalls(answer)
+        assert "recall" not in json.dumps(answer).lower()
+
+
+def test_the_model_decides_what_to_ask(fresh):
+    config, groq = fresh
+    groq.plan = says(reply=GLAD, question=None)
+    assert words(ask(config, "hi", "nothing")) == GLAD
+    messages = groq.seen[-1][1]["messages"]
+    # A plain chat: its own reply, the facts, then the driver's words alone.
+    assert messages[1]["content"] == "hi"
+    assert GLAD in messages[2]["content"]
+    assert messages[3]["role"] == "system"
+    assert messages[4] == {"role": "user", "content": "nothing"}
+    # It is told what is missing only when a recall question needs the car.
+    assert '\\"missing\\":' not in groq.sent()
+    ask(config, "Any recalls?")
+    assert '\\"missing\\"' in groq.sent()
+
+
+def test_one_question_is_asked_once(fresh):
+    config, groq = fresh
+    groq.plan = says(reply="Hi! What problem are you having with your car?")
+    answer = ask(config, "hi")
+    assert words(answer).count("?") == 1
+
+
+def test_a_short_limit_is_waited_out(tmp_path):
+    with running(tmp_path / "trace.jsonl") as (config, groq):
+        # Both models are busy once, then free again a second later.
+        groq.plan = lambda model: (429 if len(groq.seen) <= 2 else 200, GOOD)
+        assert ask(config, "My AC blows warm air")["model"] == "gpt-oss-120b"
+        assert len(groq.seen) == 3
+
+
+def test_background_is_sent_once(fresh):
+    config, groq = fresh
+    ask(config, "My AC blows warm air", "since last week")
+    first, second = (body["messages"][-2]["content"] for _, body in groq.seen)
+    assert '"background"' in first
+    assert '"background"' not in second
