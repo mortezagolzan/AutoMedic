@@ -1,6 +1,6 @@
 # AutoMedic
 
-AutoMedic is a Canadian English symptom chat demo. It gives general guidance for common car problems, lists Canadian recalls for most passenger makes and checks one US manufacturer bulletin for the Hyundai Elantra, then suggests a question to take to a technician.
+AutoMedic is a Canadian English car help chat. An AI model on Groq writes the replies, and official data supplies the facts. It gives general guidance for common car problems, lists Canadian recalls for most passenger makes and checks one US manufacturer bulletin for the Hyundai Elantra, then suggests a question to take to a technician.
 
 **[Open the live demo](https://automedic.onrender.com)**. It runs on a free service that sleeps when idle, so the first visit can take a minute or more to start. Try this message:
 
@@ -12,7 +12,16 @@ The [seed](data/bulletin.json) contains an original summary and a link. It cover
 
 Ask **Any recalls for my 2017 Hyundai Elantra?** to see its recalls from Transport Canada, from model year 2008. A match is for the model and year only, so the answer links to the manufacturer’s own Canadian VIN check where one could be confirmed. AutoMedic never needs a VIN. Other makes work too, such as **2022 Ford F-150 recalls?** When a name could mean two vehicles, the chat asks instead of guessing. [How recalls are imported](ingest/README.md)
 
-Everyday problems such as **My AC blows warm air** get a short [general note](data/notes.json): possible causes, when to stop driving and a question for a technician. The notes are original and labelled as general information, not a diagnosis.
+## How replies are written
+
+1. **Safety rules run first.** A message about failing brakes gets a fixed warning and is never sent to the model.
+2. **We look up the facts:** the vehicle, its Canadian recalls, the reviewed bulletin and a short [background note](data/notes.json).
+3. **[Groq](services/writer.py) writes the reply** from those facts and the last few messages, with strict structured output.
+4. **Every reply is checked.** A sentence that names an unknown recall, denies a listed one, gives a price or link, or says a car is safe to drive is removed. Recall cards and links always come from our own data.
+
+If Groq is down, over its free limit or too little of a reply is left, the chat shows a fixed answer from the same facts. `gpt-oss-120b` is tried first and `gpt-oss-20b` when its limit is reached. The page names the model that wrote each reply.
+
+VINs, email addresses, phone numbers and postal codes are removed before a message is stored or sent to Groq. Other text the driver types is sent, so the page asks them to leave out personal details. Set `GROQ_API_KEY` in Render, or in a private `.env` file for the local demo. Only the Diagnosis service receives it.
 
 ## How the request travels
 
@@ -31,7 +40,7 @@ React + TypeScript → POST /v1/chat → Python coordinator (FastAPI + LangGraph
 - Three Python services talk over loopback. Each pair uses its own credential. The browser holds the session bearer in memory, so reloading the page starts a new chat.
 - Sessions and tasks expire after 30 minutes without a completed turn. On Render they live in Cloudflare D1, so a chat continues after the service restarts, and **Reset chat** deletes them. Elsewhere they live in memory and a restart clears them.
 - The [Render deployment](infra/render/README.md) serves the React build and all three services from one container. Only the coordinator is public. A small Cloudflare Worker accepts a fixed list of database operations, so Render holds no Cloudflare account token.
-- Model inference, parts pricing, 3D scenes, bookings and external outreach are not included yet.
+- Parts pricing, 3D scenes, bookings and external outreach are not included yet.
 
 ## Review in GitHub Actions
 

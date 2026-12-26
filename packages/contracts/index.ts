@@ -88,6 +88,15 @@ export const note = z.strictObject({
 });
 export const finding = z
   .strictObject({
+    written: z
+      .strictObject({
+        reply: z.string(),
+        question: z.string().nullable(),
+        recalls: z.array(z.string()),
+        danger: z.boolean(),
+        model: z.string(),
+      })
+      .optional(),
     possibleCauses: z.array(
       z.strictObject({
         description: z.string(),
@@ -126,6 +135,7 @@ export const answer = z.strictObject({
   traceId: id,
   status: z.enum(["completed", "needs_input", "partial", "unavailable"]),
   urgency: z.enum(["urgent", "unknown"]),
+  model: z.string().max(60).optional(),
   blocks: z.array(block).min(1),
   taskId: id.optional(),
 });

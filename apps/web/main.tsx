@@ -106,9 +106,7 @@ function Chat() {
     setDraft("");
     setHistory([...previous, { question }]);
     setStatus(
-      urgent(question)
-        ? emergency
-        : "Checking the vehicle details and bulletin…",
+      urgent(question) ? emergency : "Checking your car and writing a reply…",
     );
     const timer = setTimeout(() => {
       if (!urgent(question)) setStatus(starting);
@@ -117,7 +115,7 @@ function Chat() {
       await ready();
       clearTimeout(timer);
       if (!urgent(question))
-        setStatus("Checking the vehicle details and bulletin…");
+        setStatus("Checking your car and writing a reply…");
       if (!token.current) {
         const r = await fetch(api + "/v1/sessions", {
           method: "POST",
@@ -319,6 +317,12 @@ function Chat() {
                           <p key={j}>{b.text}</p>
                         ),
                       )}
+                      {reply.model && (
+                        <small className="writer">
+                          Written by AI ({reply.model}). Recall cards come from
+                          Transport Canada.
+                        </small>
+                      )}
                     </section>
                   )}
                 </article>
@@ -358,8 +362,8 @@ function Chat() {
                 </button>
               </form>
               <small>
-                Use only while parked. This demo can’t confirm a fault or
-                roadworthiness.
+                Use only while parked. Replies are written by AI through Groq
+                and can be wrong. Leave out personal details.
               </small>
             </footer>
           </>

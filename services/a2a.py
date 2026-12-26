@@ -2,19 +2,19 @@
 
 import asyncio
 import os
-from typing import Literal
+from typing import Annotated, Literal
 from uuid import UUID
 
 import httpx
-from pydantic import TypeAdapter
+from pydantic import Field, TypeAdapter
 
-from services.common import SKILL, TLS, Facts, Finding, Strict, uid
+from services.common import HISTORY, SKILL, TLS, Facts, Finding, Line, Strict, uid
 
 DISCOVERY = "/.well-known/agent-card.json"
 URL = os.environ.get("DIAGNOSIS_URL", "http://127.0.0.1:8791")
 CARD = {
     "name": "Diagnosis",
-    "version": "1.2.0",
+    "version": "1.3.0",
     "description": "Check conditional bulletin evidence and model-level recalls",
     "supportedInterfaces": [
         {"url": URL + "/a2a", "protocolBinding": "JSONRPC", "protocolVersion": "1.0"}
@@ -36,6 +36,8 @@ CARD = {
 class Data(Strict):
     skill: Literal["assess-bulletin"] = SKILL
     facts: Facts
+    text: Annotated[str, Field(max_length=1000)] = ""
+    history: list[Line] = Field(default=[], max_length=HISTORY)
 
 
 class InputPart(Strict):
@@ -136,7 +138,7 @@ class Envelope(RPC):
     result: TaskResult | CompleteTask | OtherTask
 
 
-def send_message(turn, context, facts, pending=None):
+def send_message(turn, context, facts, pending=None, text="", history=()):
     return Send.model_validate(
         {
             "jsonrpc": "2.0",
@@ -152,7 +154,16 @@ def send_message(turn, context, facts, pending=None):
                     "messageId": turn,
                     "contextId": context,
                     "taskId": pending,
-                    "parts": [{"data": {"skill": SKILL, "facts": facts}}],
+                    "parts": [
+                        {
+                            "data": {
+                                "skill": SKILL,
+                                "facts": facts,
+                                "text": text,
+                                "history": list(history),
+                            }
+                        }
+                    ],
                 },
             },
         }
@@ -170,9 +181,9 @@ class DiagnosisClient:
             "A2A-Version": "1.0",
         }
         async with (
-            asyncio.timeout(24 if os.getenv("D1_GATEWAY_URL") else 6),
+            asyncio.timeout(28),
             httpx.AsyncClient(
-                base_url=URL, headers=headers, trust_env=False, timeout=25, verify=TLS
+                base_url=URL, headers=headers, trust_env=False, timeout=28, verify=TLS
             ) as http,
         ):
             if self.revision != CARD["version"]:

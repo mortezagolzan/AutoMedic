@@ -2,6 +2,7 @@
 
 import asyncio
 import hashlib
+import json
 import os
 import re
 import secrets
@@ -19,9 +20,11 @@ from pydantic import ValidationError
 
 from services.a2a import CompleteTask, Control, DiagnosisClient, send_message
 from services.common import (
+    HISTORY,
     TTL,
     Answer,
     Facts,
+    Line,
     NoteBlock,
     RecallBlock,
     Source,
@@ -31,8 +34,9 @@ from services.common import (
     trace,
     uid,
 )
-from services.policy import EMERGENCY, extract, problem, urgent
+from services.policy import EMERGENCY, extract, urgent
 from services.store import Store, StoreError
+from services.writer import private
 
 db = database("coordinator")
 store = Store("coordinator", db)
@@ -92,7 +96,27 @@ class State(TypedDict, total=False):
     context: str
     pending: str | None
     facts: Facts
+    history: list[Line]
     answer: Answer
+
+
+def remember(facts, history, turn, answer):
+    """Facts and the last few lines, kept only until the session ends or is reset."""
+    said = "\n".join(b.text for b in answer.blocks if isinstance(b, Text))
+    lines = [*history, Line(driver=True, text=private(turn.text))]
+    if said:
+        lines.append(Line(driver=False, text=private(said)[:700]))
+    return json.dumps(
+        facts.model_dump(exclude_none=True)
+        | {"history": [h.model_dump() for h in lines[-HISTORY:]]}
+    )
+
+
+def recall_memory(saved):
+    data = json.loads(saved)
+    return [Line.model_validate(h) for h in data.pop("history", [])], (
+        Facts.model_validate(data)
+    )
 
 
 def safety(state: State):
@@ -109,33 +133,52 @@ def safety(state: State):
             ),
         }
 
-    if re.search(
-        r"\b(price|prices|shop|booking|buy|cost|parts?)\b", turn.text, re.IGNORECASE
-    ) and not (
-        problem(turn.text)
-        or re.search(r"shak|idle|P\d{4}|grind|squeal|recall", turn.text, re.IGNORECASE)
-    ):
-        return {
-            "answer": Answer(
-                turnId=turn.turnId,
-                status="unavailable",
-                blocks=[
-                    Text(
-                        text="Prices, shops and appointments are not available in this demo. I can help with car problems and Canadian recalls."
-                    )
-                ],
-            )
-        }
     return {"facts": extract(turn.text, state["facts"])}
+
+
+def conversation(turn, f):
+    """The model's words, then cards that come only from our own data."""
+    w = f.written
+    if w.danger:
+        # In an emergency, show only the reviewed warning.
+        return Answer(
+            turnId=turn.turnId,
+            status="completed",
+            urgency="urgent",
+            blocks=[Text(text=EMERGENCY)],
+        )
+    blocks = []
+    lines = (line.strip() for line in w.reply.replace("*", "").splitlines())
+    blocks.extend(Text(text=line) for line in lines if line)
+    blocks.extend(RecallBlock(recall=r) for r in f.recalls)
+    blocks.extend(Source(source=s) for s in f.sources)
+    blocks.extend(Text(text=t) for t in f.notes)
+    if w.question:
+        blocks.append(Text(type="question", text=w.question))
+    return Answer(
+        turnId=turn.turnId,
+        status="completed",
+        model=w.model,
+        blocks=blocks,
+    )
 
 
 async def diagnose(state: State):
     turn = state["turn"]
-    rpc = send_message(turn.turnId, state["context"], state["facts"], state["pending"])
+    rpc = send_message(
+        turn.turnId,
+        state["context"],
+        state["facts"],
+        state["pending"],
+        private(turn.text)[:1000],
+        state["history"],
+    )
     try:
         task = await agent.call(state["owner"], rpc)
         if isinstance(task, CompleteTask):
             f = task.artifacts[0].parts[0].data
+            if f.written:
+                return {"answer": conversation(turn, f)}
             # Say first that a code has no matching evidence.
             gaps = [t for t in f.unknowns if t.startswith("Evidence gap")]
             blocks = [Text(text=t) for t in gaps]
@@ -145,7 +188,8 @@ async def diagnose(state: State):
             blocks.extend(RecallBlock(recall=r) for r in f.recalls)
             blocks.extend(Text(text=c.description) for c in f.possibleCauses)
             blocks.extend(Text(text=t) for t in f.unknowns if t not in gaps)
-            blocks.append(Text(text="Ask a technician · " + f.mechanicQuestion))
+            if f.mechanicQuestion:
+                blocks.append(Text(text="Ask a technician · " + f.mechanicQuestion))
             blocks.extend(Source(source=s) for s in f.sources)
             return {
                 "answer": Answer(
@@ -313,19 +357,21 @@ async def chat(request: Request):
             ).model_dump(exclude_none=True)
         raise HTTPException(409, "Turn in progress")
     try:
+        history, facts = recall_memory(row["facts"])
         result = await workflow.ainvoke(
             {
                 "turn": turn,
                 "owner": owner,
                 "context": row["context"],
                 "pending": row["pending"],
-                "facts": Facts.model_validate_json(row["facts"]),
+                "facts": facts,
+                "history": history,
             }
         )
         answer = result["answer"]
         changed = await store.run(
             "finish",
-            result["facts"].model_dump_json(exclude_none=True),
+            remember(result["facts"], history, turn, answer),
             str(answer.taskId) if answer.taskId else None,
             int(time.time()) + TTL,
             fingerprint,

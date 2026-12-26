@@ -29,6 +29,7 @@ def stack(
     trace=None,
     evidence_db=None,
     render=False,
+    groq=None,
 ):
     ports = [port() for _ in range(3)] if test and not fixed else [8790, 8791, 8792]
     if render:
@@ -45,6 +46,10 @@ def stack(
     base.update(LANGSMITH_TRACING="false", LANGCHAIN_TRACING_V2="false")
     if trace:
         base["M1_TEST_TRACE"] = str(trace)
+    # Only Diagnosis receives the Groq key.
+    writer = {k: v for k, v in (groq or {}).items() if v}
+    if render:
+        writer = {"GROQ_API_KEY": os.getenv("GROQ_API_KEY", "").strip()}
     mode = "sqlite" if evidence_db is not None else "fixture"
     storage = {"EVIDENCE_DB": str(evidence_db)} if evidence_db is not None else {}
     workers = [
@@ -55,6 +60,7 @@ def stack(
             dict(
                 DIAGNOSIS_KEY=dkey,
                 DIAGNOSIS_URL=diagnosis,
+                **writer,
                 **(
                     {}
                     if missing
@@ -139,6 +145,16 @@ def stack(
                 job.wait()
 
 
+def groq_key():
+    """Read the key for a local demo from the environment or the private .env file."""
+    if key := os.getenv("GROQ_API_KEY"):
+        return key.strip()
+    path = ROOT / ".env"
+    lines = path.read_text().splitlines() if path.exists() else []
+    found = [x.split("=", 1)[1] for x in lines if x.startswith("GROQ_API_KEY=")]
+    return found[-1].strip() if found else ""
+
+
 def main():
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
     if "--render" in sys.argv:
@@ -148,10 +164,17 @@ def main():
             raise RuntimeError("A service exited")
     test = "--preview" in sys.argv
     with stack(
-        test=test, fixed=True, evidence_db=None if test else os.getenv("EVIDENCE_DB")
+        test=test,
+        fixed=True,
+        evidence_db=None if test else os.getenv("EVIDENCE_DB"),
+        groq=None if test else {"GROQ_API_KEY": groq_key()},
     ) as config:
         print("Evidence source:", config["mode"], flush=True)
-        env = {k: v for k, v in os.environ.items() if not k.startswith("CLOUDFLARE_")}
+        env = {
+            k: v
+            for k, v in os.environ.items()
+            if not k.startswith(("CLOUDFLARE_", "GROQ_"))
+        }
         env["VITE_API_BASE_URL"] = config["url"]
         cmd = (
             ["node", "node_modules/vite/bin/vite.js"]
