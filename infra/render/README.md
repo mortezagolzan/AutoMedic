@@ -24,12 +24,13 @@ Run these from the repository root with Wrangler 4 signed in to the target accou
 
 Create a **Web Service** from an **Existing Image** on the **Free** instance type.
 
-| Setting           | Value                                            |
-| ----------------- | ------------------------------------------------ |
-| Image             | `ghcr.io/mortezagolzan/automedic:<commit>`       |
-| Health check path | `/health`                                        |
-| `D1_GATEWAY_URL`  | The Worker's `https://….workers.dev` address     |
-| `D1_GATEWAY_KEY`  | The same secret as the Worker, entered in Render |
+| Setting           | Value                                                                                                  |
+| ----------------- | ------------------------------------------------------------------------------------------------------ |
+| Image             | `ghcr.io/mortezagolzan/automedic:<commit>`                                                             |
+| Health check path | `/health`                                                                                              |
+| `D1_GATEWAY_URL`  | The Worker's `https://….workers.dev` address                                                           |
+| `D1_GATEWAY_KEY`  | The same secret as the Worker, entered in Render                                                       |
+| `GROQ_API_KEY`    | A Groq key from a free account with no card, entered in Render. Without it the chat uses fixed answers |
 
 Render supplies `PORT` and `RENDER_EXTERNAL_URL`. Leave the Docker command empty.
 

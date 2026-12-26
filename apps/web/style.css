@@ -209,3 +209,6 @@ small {
 .recall summary {
   cursor: pointer;
 }
+.writer {
+  color: #5b6f68;
+}

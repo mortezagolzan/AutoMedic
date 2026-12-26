@@ -178,3 +178,29 @@ test("Give general help for an everyday problem", async ({ page }) => {
     path: "review/help-" + test.info().project.name + ".png",
   });
 });
+
+test("Say when AI wrote the reply", async ({ page }) => {
+  await page.route("**/v1/chat", async (route) => {
+    const { turnId } = route.request().postDataJSON();
+    await route.fulfill({
+      json: {
+        turnId,
+        traceId: crypto.randomUUID(),
+        status: "completed",
+        urgency: "unknown",
+        model: "gpt-oss-120b",
+        blocks: [
+          { type: "text", text: "It could be low refrigerant." },
+          { type: "question", text: "When does it happen?" },
+        ],
+      },
+      headers: { "Access-Control-Allow-Origin": "*" },
+    });
+  });
+  await page.goto("./");
+  const input = page.getByRole("textbox", { name: "Message" });
+  await input.fill("My AC blows warm air");
+  await input.press("Enter");
+  await expect(page.getByText("When does it happen?")).toBeVisible();
+  await expect(page.getByText(/Written by AI \(gpt-oss-120b\)/)).toBeVisible();
+});

@@ -22,6 +22,7 @@ SKILL = "assess-bulletin"
 SEED = json.loads((ROOT / "data/bulletin.json").read_text())
 NOTES = {n["id"]: n for n in json.loads((ROOT / "data/notes.json").read_text())}
 MOST_RECALLS = 40
+HISTORY = 8
 TTL = 1800
 TLS = ssl.create_default_context()
 
@@ -182,7 +183,26 @@ class Note(Strict):
     stop: str
 
 
+class Line(Strict):
+    """One earlier message, with personal details already removed."""
+
+    driver: bool
+    text: Annotated[str, Field(min_length=1, max_length=1000)]
+
+
+class Draft(Strict):
+    reply: str
+    question: str | None
+    recalls: list[str] = Field(max_length=MOST_RECALLS)
+    danger: bool
+
+
+class Written(Draft):
+    model: str
+
+
 class Finding(Strict):
+    written: Written | None = None
     notes: list[str] = []
     possibleCauses: list[Claim]
     unknowns: list[str]
@@ -233,5 +253,7 @@ class Answer(Strict):
     traceId: UUID = Field(default_factory=uuid4)
     status: Literal["completed", "partial", "needs_input", "unavailable"]
     urgency: Literal["urgent", "unknown"] = "unknown"
+    # Set when an AI model wrote the text.
+    model: str | None = None
     blocks: list[Text | Source | RecallBlock | NoteBlock] = Field(min_length=1)
     taskId: UUID | None = None

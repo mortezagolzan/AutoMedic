@@ -30,7 +30,8 @@ from services.common import (
     uid,
 )
 from services.store import Store, StoreError
-from services.vehicles import makers, related, show, vin_check
+from services.vehicles import makers, recognize, related, show, vin_check
+from services.writer import write
 
 app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
 db = database("diagnosis")
@@ -45,6 +46,7 @@ async def unavailable(request, exc):
 
 
 FIRST_RECALL_YEAR = 2008
+COMMERCE = re.compile(r"\b(?:prices?|shop|booking|buy|cost|parts?)\b", re.IGNORECASE)
 calls = TypeAdapter(Send | Control)
 
 
@@ -76,8 +78,8 @@ def wanted(facts):
             bulletin = Query.model_validate(
                 facts.model_dump(exclude={"system", "recalls", "topic"})
             )
-    # A general note also says how many recalls the car has.
-    if asked(facts) or (facts.topic and not bulletin):
+    # Any known car can be checked, so the reply can mention recalls that matter.
+    if asked(facts) or not bulletin:
         with suppress(ValidationError):
             recall = RecallQuery(
                 year=facts.year,
@@ -215,12 +217,17 @@ def recall_answer(facts, query, found):
     return notes, caveats
 
 
-def general(facts, recall, found, finding, asking):
+def general(text, facts, recall, found, finding, asking):
     """Add general guidance when no bulletin explains the problem."""
     note = NOTES.get(facts.topic)
     gap = facts.code or facts.topic == "misfire"
     if not note:
-        if not asking and not gap:
+        if not asking and not gap and COMMERCE.search(text):
+            finding["mechanicQuestion"] = ""
+            finding["unknowns"] = [
+                "Prices, shops and appointments are not available in this demo. I can help with car problems and Canadian recalls."
+            ]
+        elif not asking and not gap:
             finding["unknowns"] = [
                 "I did not recognize the problem. Describe what the car does, such as a noise, smell, warning light or shake. You can also ask about recalls with a make, model and year."
             ]
@@ -241,6 +248,92 @@ def general(facts, recall, found, finding, asking):
             "Tell me the make, model and year to check Canadian recalls too."
         )
     return finding
+
+
+def evidence(facts, bulletin, recall, source, found):
+    """What the model may know. Recall text is shortened: the cards hold the rest."""
+    data = {
+        "vehicle": {
+            k: v
+            for k, v in facts.model_dump(exclude_none=True).items()
+            if k in ("year", "make", "model", "engine", "code")
+        }
+    }
+    if not recall:
+        data["missing"] = missing(facts)
+    elif recall.year < FIRST_RECALL_YEAR:
+        data["recallNote"] = f"Recall data starts at model year {FIRST_RECALL_YEAR}."
+    elif found:
+        size = 110 if len(found.recalls) > 10 else 260
+        data["recallCount"] = len(found.recalls)
+        data["recalls"] = [
+            {
+                "number": r.number,
+                "part": r.component,
+                "issued": r.issued,
+                "about": r.text[:size],
+            }
+            for r in found.recalls
+        ]
+        if others := related(recall.make, recall.model, recall.year):
+            data["listedSeparately"] = others
+    else:
+        data["recallNote"] = "Recall data is unavailable right now."
+    if source:
+        data["usBulletin"] = {
+            "title": source.title,
+            "summary": source.summary,
+            "appliesOnlyTo": "certain US 2017 Elantra AD/ADA with the 2.0 L engine",
+            "engineKnown": bool(facts.engine),
+        }
+    if note := NOTES.get(facts.topic):
+        data["background"] = {k: note[k] for k in ("title", "causes", "stop")}
+    return data
+
+
+def wants_every_recall(text, facts):
+    """A recall question, or the car that answers one. Later messages need no full list."""
+    if not facts.recalls:
+        return False
+    return bool(
+        re.search(r"\brecall|\b(?:19|20)\d\d\b", text, re.IGNORECASE)
+        or recognize(text, None, None, None)
+    )
+
+
+async def converse(part, bulletin, recall, source, found):
+    """Let the model answer, then attach only evidence we hold ourselves."""
+    facts = part.facts
+    data = evidence(facts, bulletin, recall, source, found)
+    written = await write(part.text, part.history, data)
+    if not written:
+        return None
+    current = found if recall and recall.year >= FIRST_RECALL_YEAR else None
+    every = wants_every_recall(part.text, facts)
+    if every:
+        cards = matching(facts, current)
+    else:
+        chosen = set(written.recalls)
+        cards = [r for r in current.recalls if r.number in chosen] if current else []
+    notes = []
+    if cards or (every and current):
+        notes.append(
+            f"Recalls are matched by model and year only, from data dated {found.dataDate}. Newer ones may be missing."
+        )
+    if source and facts.engine:
+        notes.append("Canadian applicability unverified for this US bulletin.")
+    return {
+        "written": written.model_dump(),
+        "possibleCauses": [{"description": source.summary, "sourceIds": [source.id]}]
+        if source and facts.engine
+        else [],
+        "unknowns": [],
+        "mechanicQuestion": "",
+        "componentIds": [],
+        "notes": notes,
+        "recalls": [r.model_dump() for r in cards],
+        "sources": [source.model_dump()] if source and facts.engine else [],
+    }
 
 
 async def assess(msg):
@@ -277,6 +370,12 @@ async def assess(msg):
             "TASK_STATE_FAILED",
             "Source unavailable. Try again later or ask a technician.",
         )
+    if finding := await converse(msg.parts[0].data, bulletin, recall, source, found):
+        return {
+            **base,
+            "status": {"state": "TASK_STATE_COMPLETED"},
+            "artifacts": [{"artifactId": uid(), "parts": [{"data": finding}]}],
+        }
     asking = asked(facts)
     if asking and not recall and not msg.taskId:
         return notice("TASK_STATE_INPUT_REQUIRED", missing(facts))
@@ -322,7 +421,7 @@ async def assess(msg):
             )
         finding["unknowns"] += caveats
     if not finding["sources"]:
-        finding = general(facts, recall, found, finding, asking)
+        finding = general(msg.parts[0].data.text, facts, recall, found, finding, asking)
     return {
         **base,
         "status": {"state": "TASK_STATE_COMPLETED"},
