@@ -1,6 +1,6 @@
 # AutoMedic
 
-AutoMedic is a Canadian English car help chat. An AI model on Groq writes the replies, and official data supplies the facts. It gives general guidance for common car problems, shows ten car systems in an interactive 3D view, lists Canadian recalls for most passenger makes and checks one US manufacturer bulletin for the Hyundai Elantra, then suggests a question to take to a technician.
+AutoMedic is a Canadian English car help chat. An AI model on Groq writes the replies, and official data supplies the facts. It gives general guidance for common car problems, shows eleven car systems in an interactive 3D view, lists Canadian recalls for most passenger makes and checks one US manufacturer bulletin for the Hyundai Elantra, then suggests a question to take to a technician.
 
 **[Open the live demo](https://mortezagolzan.github.io/AutoMedic/)**. The page is on GitHub Pages and talks to a free Render service that sleeps when idle, so the first reply can take a minute or more. The [Render address](https://automedic.onrender.com) shows the same chat. Try this message:
 
@@ -21,6 +21,7 @@ The AI does not draw anything. It names parts from a [fixed library](visualizati
 | Assembly         | Parts                                        | What moves                                   |
 | ---------------- | -------------------------------------------- | -------------------------------------------- |
 | Brakes           | Wheel, rotor, pads, caliper, piston          | Press the brake to stop the disc             |
+| Brake hydraulics | Pedal, booster, master cylinder, lines       | The pedal pushes fluid. Show a fluid leak    |
 | Ignition         | Engine top, coil, spark plug                 | The coil lifts off the plug                  |
 | Suspension       | Shock absorber, spring, control arm          | Hit a bump                                   |
 | Cooling          | Radiator, thermostat, water pump             | Coolant cools down. Start from cold          |
@@ -43,6 +44,8 @@ visualization/
   animations/ camera/ materials/
 ```
 
+If a part has no 3D view yet, the reply says so and the part's name is counted in the `view_wishes` table. Nothing else from the chat is stored there.
+
 When Groq is unavailable, each background note names the parts to show for its problem instead.
 
 To add a part, add it to the registry and to its assembly's `parts`. The AI, both agents and the page read the registry. A new assembly also needs a line in `stage.js`.
@@ -51,9 +54,9 @@ The views use Three.js ([MIT licence](apps/web/public/three-LICENSE.txt)), which
 
 ## How replies are written
 
-1. **Safety rules run first.** A message about failing brakes gets a fixed warning and is never sent to the model.
-2. **We look up the facts:** the vehicle, the reviewed bulletin, its Canadian recalls if the driver asked about them and a short [background note](data/notes.json).
-3. **[Groq](services/writer.py) writes the reply** from those facts and the last few messages. The reply streams to the page sentence by sentence.
+1. **We look up the facts:** the vehicle, the reviewed bulletin, its Canadian recalls if the driver asked about them and a short [background note](data/notes.json).
+2. **[Groq](services/writer.py) writes the reply** from those facts and the last few messages. The reply streams to the page sentence by sentence.
+3. **The model decides first if the message describes danger,** from its meaning and not from set words. If it does, a fixed warning comes first, followed by the model's explanation and the matching 3D view. Sentences that suggest driving on are removed. A [word list](services/policy.py) decides only when the model gives no answer.
 4. **Every sentence is checked before it is shown.** One that brings up recalls nobody asked about, names an unknown recall, denies a listed one, gives a price or link, or says a car is safe to drive is removed. Recall cards and links always come from our own data.
 
 If Groq is down, over its free limit or too little of a reply is left, the chat shows a fixed answer from the same facts. `gpt-oss-120b` is tried first and `gpt-oss-20b` when its limit is reached. The model that wrote a reply is named under “How this was answered”. Groq cannot stream its strict JSON output, so the model writes labelled text that our code reads and checks.
@@ -73,7 +76,7 @@ React + TypeScript → POST /v1/chat → Python coordinator (FastAPI + LangGraph
                                                               Scene registry → 3D part library
 ```
 
-- The coordinator checks safety before delegation on every turn. An urgent braking report interrupts routine requests. The English rules have limited coverage and require professional review before wider use.
+- The coordinator puts safety first in every answer. If the model reports danger, the warning comes before everything else. This judgement has limited testing and requires professional review before wider use.
 - The [A2A client](services/a2a.py) validates a pinned Agent Card and calls SendMessage, SendStreamingMessage, GetTask or CancelTask over HTTP. An engine clarification resumes the same task and context. A terminal finding carries source IDs.
 - [Diagnosis](services/diagnosis.py) uses the Python MCP SDK 1.30.0 with revision 2025-11-25. It initializes a session, discovers tools and calls only `search_technical_bulletins` and `check_vehicle_recalls` on the private [Knowledge server](services/knowledge.py) at `/mcp`. A missing binding or rejected source returns an unavailable response.
 - [Visualization](services/visualization.py) turns the part names chosen in the reply into one view, using `get_component_location` on its scene registry. It never sees the driver's words. If it is down, the written answer still arrives. To save memory, the agent and the registry share one process but keep separate credentials.
@@ -87,14 +90,14 @@ React + TypeScript → POST /v1/chat → Python coordinator (FastAPI + LangGraph
 
 Open [M1 runs](https://github.com/mortezagolzan/AutoMedic/actions/workflows/m1.yml). Pull requests and pushes to main run the workflow. Once the workflow is on the default branch, **Run workflow** also starts a manual check. The standard Linux runner installs pinned Python dependencies and uses `npm ci`, then checks formatting, types, web build, Python tests and desktop/mobile Playwright flows. The Render job runs the container at 0.1 CPU and 512 MB with a local D1 emulator, restarts it in the middle of a chat and repeats the browser tests. No job needs cloud credentials. If the main and Render jobs pass, the tested image is published to `ghcr.io/mortezagolzan/automedic`, tagged with the commit.
 
-Download **m1-review** within three days for two screenshots and redacted traces. A01 records discovery, MCP initialization, tool discovery, the tool result and the completed A2A response. A04 should contain only the safety event. A05 should show a failed task. Each acceptance case runs against both an in-memory fixture and a read-only database built from the [SQLite migration](data/knowledge.sql).
+Download **m1-review** within three days for two screenshots and redacted traces. A01 records discovery, MCP initialization, tool discovery, the tool result and the completed A2A response. A04 should contain an urgent safety event. A05 should show a failed task. Each acceptance case runs against both an in-memory fixture and a read-only database built from the [SQLite migration](data/knowledge.sql).
 
 | Case | Required outcome                                                |
 | ---- | --------------------------------------------------------------- |
 | A01  | Conditional US citation, exact page and Canadian uncertainty    |
 | A02  | One engine question, same task, preserved code and year         |
 | A03  | No matching evidence for the wrong engine                       |
-| A04  | Immediate braking warning, no delegation                        |
+| A04  | Braking warning in place of any other answer                    |
 | A05  | Missing Knowledge binding, no fabricated answer                 |
 | A06  | Deny cross-session task access through both APIs                |
 | A07  | Repeatable recall import, model-level scope, external VIN check |

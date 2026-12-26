@@ -12,5 +12,9 @@ CREATE TRIGGER IF NOT EXISTS m1_remember_turn AFTER UPDATE OF revision ON m1_ses
 BEGIN
   INSERT INTO m1_turns VALUES (NEW.owner, OLD.busy, NEW.fingerprint, NEW.answer);
 END;
+-- 3D views that were asked for but do not exist yet. Holds no driver data.
+CREATE TABLE IF NOT EXISTS view_wishes (
+  part TEXT PRIMARY KEY, times INTEGER NOT NULL, last INTEGER NOT NULL
+);
 CREATE TABLE IF NOT EXISTS budget_counters (bucket TEXT PRIMARY KEY, used INTEGER NOT NULL, expires INTEGER NOT NULL);
 CREATE INDEX IF NOT EXISTS budget_expiry ON budget_counters(expires);

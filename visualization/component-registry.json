@@ -24,6 +24,26 @@
     "name": "Brake piston",
     "text": "The piston is the silver cylinder inside the caliper. When you press the pedal, brake fluid pushes it out and it presses the pad against the disc."
   },
+  "brake_pedal": {
+    "assembly": "brake_hydraulics",
+    "name": "Brake pedal",
+    "text": "The pedal, shown in blue, pushes a rod toward the engine bay. It should stop firmly part way. If it sinks to the floor, the brakes have lost pressure."
+  },
+  "brake_booster": {
+    "assembly": "brake_hydraulics",
+    "name": "Brake booster",
+    "text": "The booster is the black drum behind the pedal. It adds force to your foot, so the brakes work without pressing very hard."
+  },
+  "master_cylinder": {
+    "assembly": "brake_hydraulics",
+    "name": "Master cylinder",
+    "text": "Two pistons, shown in gold, push brake fluid into the lines when you press the pedal. If their seals wear out, the pedal can slowly sink."
+  },
+  "brake_line": {
+    "assembly": "brake_hydraulics",
+    "name": "Brake lines and hoses",
+    "text": "Lines and hoses carry brake fluid to each wheel. If one leaks, the fluid escapes instead of pressing the brakes, and the pedal can go to the floor."
+  },
   "engine": {
     "assembly": "ignition",
     "name": "Engine top",

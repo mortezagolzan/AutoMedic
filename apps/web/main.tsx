@@ -87,6 +87,8 @@ function typing(show: (text: string) => void) {
         word && !atOnce.matches && !document.hidden
           ? shown + word
           : text.length;
+      // A safety warning appears at once.
+      if (text.startsWith(emergency)) shown = Math.max(shown, emergency.length);
       show(text.slice(0, shown));
     } else if (last) stop();
   }, 35);
@@ -252,17 +254,18 @@ function Chat() {
     setBusy(true);
     setDraft("");
     setHistory([...previous, { question }]);
-    setStatus(urgent(question) ? emergency : "Thinking…");
+    setStatus("Thinking…");
     const typed = typing((writing) =>
       setHistory([...previous, { question, writing }]),
     );
     const timer = setTimeout(() => {
-      if (!urgent(question)) setStatus(starting);
+      // Nobody can judge the message while the service starts, so check it here.
+      setStatus(urgent(question) ? emergency : starting);
     }, 1000);
     try {
       await ready();
       clearTimeout(timer);
-      if (!urgent(question)) setStatus("Thinking…");
+      setStatus("Thinking…");
       if (!token.current) {
         const r = await fetch(api + "/v1/sessions", {
           method: "POST",
@@ -323,7 +326,6 @@ function Chat() {
       refocus();
     }
   }
-  const warning = !busy && urgent(draft);
   return (
     <>
       <header>
@@ -377,20 +379,22 @@ function Chat() {
                 const { lines, rest } = reply
                   ? split(reply)
                   : { lines: writing?.split("\n") ?? [], rest: [] };
+                const danger = reply
+                  ? reply.urgency === "urgent"
+                  : !!writing?.startsWith(emergency);
                 return (
                   <article key={i}>
                     <p className="driver">{question}</p>
                     {(reply || writing) && (
-                      <section
-                        aria-busy={!reply}
-                        className={reply?.urgency === "urgent" ? "urgent" : ""}
-                      >
-                        {reply?.urgency === "urgent" ? (
-                          <b>Immediate safety</b>
-                        ) : (
-                          <span className="hidden">AutoMedic says:</span>
+                      <section aria-busy={!reply}>
+                        {danger && (
+                          <div className="urgent">
+                            <b>Immediate safety</b>
+                            <Prose lines={lines.slice(0, 1)} />
+                          </div>
                         )}
-                        <Prose lines={lines} />
+                        <span className="hidden">AutoMedic says:</span>
+                        <Prose lines={danger ? lines.slice(1) : lines} />
                         {rest.map((b, j) =>
                           b.type === "source" ? (
                             <a
@@ -520,11 +524,6 @@ function Chat() {
                 >
                   <Icon name="down" />
                 </button>
-              )}
-              {warning && (
-                <p role="alert" className="urgent">
-                  {emergency}
-                </p>
               )}
               <form
                 onSubmit={(e) => {

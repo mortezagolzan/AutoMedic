@@ -13,6 +13,7 @@ import time
 import httpx
 
 from services.common import SCENES, TLS, Draft, Written, trace
+from services.policy import EMERGENCY
 
 URL = "https://api.groq.com/openai/v1/chat/completions"
 # Each model has its own free daily limit. The reply names the one that wrote it.
@@ -42,17 +43,34 @@ useful one, in "question" and not in the reply. Often you need none.
 3D views
 You can open an animated 3D view in the chat. These generic assemblies exist, with their parts:
 @LIBRARY
-Decide this first. Always open one when a problem with one of these systems first comes up, and \
-whenever the driver asks where one of these parts is, what it is or what it does. If you will name \
-a listed part as a possible cause, show it. Drivers understand far more from seeing it. Put up to \
+Decide this first. Open one whenever the driver asks where one of these parts is, what it is or \
+what it does, and when a problem first comes up whose likeliest causes include a listed part. \
+Drivers understand far more from seeing it. Show only parts your reply names and explains. If the \
+likeliest causes are not listed, use none. Never show the nearest listed part in their place. Put up to \
 4 part names from one assembly in SHOW, the main one first. The others glow as worth a look. \
-Example: a grinding brake is "SHOW: pads, rotor, caliper" and "what is a caliper?" is \
+Pick the assembly that explains what the driver notices. Examples: a grinding brake is "SHOW: pads, \
+rotor, caliper", a soft or sinking pedal is "SHOW: brake_pedal, master_cylinder, brake_line" and "what is a caliper?" is \
 "SHOW: caliper". Use none for other topics, or if that part is already on show and they did not ask \
 about it. When you open one, you may mention "the view below". It is not the driver's own car.
 
+If the driver brings up a specific car part or problem and the view that would explain it is not \
+listed, put the name of the main missing part in MISSING, in one to three plain words such as \
+"turbocharger". After it write " | " and one short friendly sentence that tells the driver you \
+cannot show that part in 3D yet and will report it so it can be added. The app puts the sentence \
+at the end of your reply. Do this once for each part. Otherwise MISSING is none.
+
 Safety
-- Set "danger" to true only if the driver describes danger happening now: brakes failing, \
-steering lost, fire, smoke, strong fuel smell, a flashing engine light or severe overheating.
+- DANGER is your most important decision, and nothing else checks it. Judge what the driver \
+means, not the exact words or spelling. Say yes if driving this car now could hurt someone: brakes \
+failing, steering lost, fire, smoke, strong fuel smell, a flashing engine light or severe \
+overheating. A brake pedal that sinks, feels soft or suddenly goes further down than before is \
+failing brakes, even if the car is parked now. With yes, the app puts a fixed warning to \
+stop driving above your reply, so do not repeat it. Your reply still answers the driver: what is \
+probably wrong and how that causes what they notice, what they can look at while parked, and what \
+to tell the mechanic or tow driver. Never suggest driving any further, not even slowly or to a \
+shop, and no tricks to keep going.
+- Say no for wear and noises that only need a check soon, for general questions, and for a danger \
+that is over or was already answered with the warning, unless it is getting worse. Then help.
 - Never say a car is safe or fine to drive. Never tell anyone to test a fault by driving, open a \
 hot radiator, work under a car or touch the fuel, airbag or high-voltage systems.
 - A driver may only look, listen and smell while parked, or check a fluid level or tire pressure \
@@ -90,6 +108,7 @@ Format
 Write exactly these parts, in this order, with nothing before or after them:
 DANGER: yes or no
 SHOW: part names separated by commas, or none
+MISSING: the part you cannot show | your sentence about it, or none
 the reply itself, on one or more lines
 QUESTION: the question, or none
 RECALLS: recall numbers separated by commas, or none"""
@@ -107,8 +126,20 @@ LAYOUT = re.compile(
     re.IGNORECASE | re.DOTALL,
 )
 SHOW = re.compile(r"^[ \t]*SHOW:[ \t]*([^\n]*)(?:\n|\Z)", re.IGNORECASE | re.MULTILINE)
-UNFINISHED = re.compile(r"\s*DANGER:[ \t]*no\b[ \t.]*\n(.*)", re.IGNORECASE | re.DOTALL)
-LABEL = re.compile(r"\n\s*(?:QUESTION|RECALLS|SHOW):", re.IGNORECASE)
+ALARM = re.compile(r"\s*DANGER:[ \t]*yes\b", re.IGNORECASE)
+MISSING = re.compile(
+    r"^[ \t]*MISSING:[ \t]*([^\n]*)(?:\n|\Z)", re.IGNORECASE | re.MULTILINE
+)
+# With a danger verdict, a sentence like these is never shown.
+URGING = re.compile(
+    r"\b(?:keep|continue) (?:going|driving)\b|\bpump(?:ing)? (?:it|the|your)\b"
+    r"|\bdriv(?:e|ing) (?:it |the car |your car )?(?:to|home|slowly|carefully|gently)\b",
+    re.IGNORECASE,
+)
+UNFINISHED = re.compile(
+    r"\s*DANGER:[ \t]*(yes|no)\b[ \t.]*\n(.*)", re.IGNORECASE | re.DOTALL
+)
+LABEL = re.compile(r"\n\s*(?:QUESTION|RECALLS|SHOW|MISSING):", re.IGNORECASE)
 EMPTY = ("", "none", "null", "n/a")
 SHORTEST = 60
 PRIVATE = [
@@ -214,6 +245,8 @@ def problems(draft, data):
     )
     if FORBIDDEN.search(text) or calls_it_safe:
         return "wording"
+    if data.get("danger") and URGING.search(text):
+        return "driving in danger"
     if data.get("recallsAsked") is False and re.search(r"\brecalls?\b", text, re.I):
         return "recalls were not asked for"
     if not {*re.findall(r"\b(?:19|20)\d\d-\d{3}\b", text), *draft.recalls} <= numbers:
@@ -272,43 +305,82 @@ def cleaned(draft, data):
     return None if problems(fixed, data) else fixed
 
 
-def parse(content):
-    """Read the labelled reply. Raises ValueError if it is not laid out as asked."""
-    content = content.replace("*", "")
-    show = " ".join(SHOW.findall(content))
-    found = LAYOUT.fullmatch(SHOW.sub("", content))
-    if not found:
-        raise ValueError("Unexpected layout")
-    danger, reply, question, recalls = (part or "" for part in found.groups())
-    show = show.lower()
+def views(content):
+    """The library parts to show. Anything else is ignored."""
+    show = " ".join(SHOW.findall(content)).lower()
     for name in SCENES:
         show = show.replace(name.replace("_", " "), name)
     parts = re.split(r"[\s,.]+", show)
+    return [p for p in dict.fromkeys(parts) if p in SCENES][:4]
+
+
+def absent(content):
+    """The view that does not exist yet, and the model's sentence about it."""
+    name, _, said = " ".join(MISSING.findall(content)).partition("|")
+    name = name.lower().strip(" .")
+    plain = re.fullmatch(r"[a-z][a-z-]*(?: [a-z-]+){0,3}", name) and len(name) <= 40
+    known = {*SCENES, *(view["name"].lower() for view in SCENES.values())}
+    if not plain or name in EMPTY or name in known:
+        return None, ""
+    return name, said.strip() or (
+        f"I can't show the {name} in 3D yet, but I'll report it so it can be added."
+    )
+
+
+def alarm(content, model):
+    """The danger verdict alone, for when the rest of the reply cannot be used."""
+    content = content.replace("*", "")
+    if not ALARM.match(content):
+        return None
+    trace("groq", "danger")
+    return Written(
+        danger=True,
+        reply="",
+        question=None,
+        recalls=[],
+        show=views(content),
+        model=model.removeprefix("openai/"),
+    )
+
+
+def parse(content):
+    """Read the labelled reply. Raises ValueError if it is not laid out as asked."""
+    content = content.replace("*", "")
+    found = LAYOUT.fullmatch(MISSING.sub("", SHOW.sub("", content)))
+    if not found:
+        raise ValueError("Unexpected layout")
+    danger, reply, question, recalls = (part or "" for part in found.groups())
     question = question.strip()
+    missing, sentence = absent(content)
+    reply = reply.strip()
+    if reply and sentence:
+        reply += "\n" + sentence
     return Draft(
         danger=danger.lower() == "yes",
-        reply=reply.strip(),
+        reply=reply,
         question=None if question.lower().strip(" .") in EMPTY else question,
         recalls=[n for n in re.split(r"[\s,.]+", recalls) if n.lower() not in EMPTY],
-        # Anything outside the library is ignored.
-        show=[p for p in dict.fromkeys(parts) if p in SCENES][:4],
+        show=views(content),
+        missing=missing,
     )
 
 
 def so_far(content, data, said):
-    """The finished, checked sentences of an unfinished reply. Empty if it reports danger."""
-    found = UNFINISHED.match(SHOW.sub("", content.replace("*", "")))
+    """The finished, checked sentences of an unfinished reply, after the warning if any."""
+    content = MISSING.sub("", SHOW.sub("", content.replace("*", "")))
+    found = UNFINISHED.match(content)
     if not found:
         return ""
-    body = found[1]
+    danger, body = found[1].lower() == "yes", found[2]
     if label := LABEL.search(body):
         body = body[: label.start()]
     else:
         # The last sentence may still change, so it waits.
         ends = [m.end() for m in re.finditer(r"[.!?](?=\s)|\n", body)]
         body = body[: ends[-1]] if ends else ""
-    text = kept(tidy(body, said), data)
-    return text if len(text) >= SHORTEST else ""
+    text = kept(tidy(body, said), data | {"danger": danger})
+    text = text if len(text) >= SHORTEST else ""
+    return f"{EMERGENCY}\n{text}".strip() if danger else text
 
 
 def prompt(text, history, data):
@@ -319,7 +391,9 @@ def prompt(text, history, data):
             lines.append({"role": "user", "content": h.text})
         else:
             show = ", ".join(h.show) or "none"
-            said = f"DANGER: no\nSHOW: {show}\n{h.text}\nQUESTION: none\nRECALLS: none"
+            danger = "yes" if h.danger else "no"
+            missing = h.missing or "none"
+            said = f"DANGER: {danger}\nSHOW: {show}\nMISSING: {missing}\n{h.text}\nQUESTION: none\nRECALLS: none"
             lines.append({"role": "assistant", "content": said})
     facts = json.dumps(data, ensure_ascii=False, separators=(",", ":"))
     note = "DATA for the next message:\n" + facts + ONLY_SAID
@@ -400,6 +474,9 @@ async def write(text, history, data, emit=None):
                 trace("groq", "limited")
                 continue
             except (httpx.HTTPError, ValueError, AttributeError, TimeoutError):
+                # A danger verdict counts even if the rest never arrived.
+                if danger := alarm(content, model):
+                    return danger
                 trace("groq", "failed")
                 return None
             draft.reply = tidy(draft.reply, said)
@@ -408,10 +485,13 @@ async def write(text, history, data, emit=None):
             if re.search(r"\?(?=\s|$)", draft.reply) and not engine:
                 # The reply already asks something. One question is enough.
                 draft.question = None
-            reason = problems(draft, data)
+            rules = data | {"danger": draft.danger}
+            reason = problems(draft, rules)
             if reason:
-                draft = cleaned(draft, data)
+                draft = cleaned(draft, rules)
                 if draft is None:
+                    if danger := alarm(content, model):
+                        return danger
                     trace("groq", "rejected: " + reason)
                     return None
             trace("groq", "trimmed: " + reason if reason else "written")

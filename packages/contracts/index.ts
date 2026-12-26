@@ -131,6 +131,7 @@ export const finding = z
         recalls: z.array(z.string()),
         danger: z.boolean(),
         show: z.array(component).max(4).default([]),
+        missing: z.string().max(40).nullish(),
         model: z.string(),
       })
       .optional(),

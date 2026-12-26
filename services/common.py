@@ -264,8 +264,11 @@ class Line(Strict):
 
     driver: bool
     text: Annotated[str, Field(min_length=1, max_length=1000)]
+    danger: bool = False
     # The parts opened in a 3D view with this message.
     show: list[Component] = Field(default=[], max_length=4)
+    # The part this message said it cannot show yet.
+    missing: str | None = Field(default=None, max_length=40)
 
 
 class Draft(Strict):
@@ -275,6 +278,8 @@ class Draft(Strict):
     danger: bool
     # Parts the model wants to show in 3D, the main one first.
     show: list[Component] = Field(default=[], max_length=4)
+    # A short name for a view the library does not have yet.
+    missing: Annotated[str, Field(pattern=r"^[a-z][a-z -]{1,39}$")] | None = None
 
 
 class Written(Draft):

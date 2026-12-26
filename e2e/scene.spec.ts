@@ -106,41 +106,47 @@ test("Without 3D support the description is still there", async ({
   await expect(page.getByText(/caliper stays in place/).first()).toBeVisible();
 });
 
-test("Every assembly opens, moves and shows each of its parts", async ({
-  page,
-}, info) => {
-  test.skip(info.project.name === "mobile", "Not about layout");
-  test.setTimeout(300_000);
-  // A small window, because drawing without a graphics card is slow.
-  await page.setViewportSize({ width: 480, height: 560 });
-  const errors: string[] = [];
-  page.on("pageerror", (e) => errors.push(e.message));
-  page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
-  await page.goto("./");
-  const parts = Object.entries(registry);
-  for (const assembly of new Set(parts.map(([, p]) => p.assembly))) {
-    const own = parts.filter(([, p]) => p.assembly === assembly);
-    await send(page, `Where is the ${own[0][0].replace("_", " ")}?`);
-    const view = page.locator(`[data-assembly="${assembly}"]`).last();
-    await expect(view.locator("canvas")).toBeVisible();
-    for (const [part, { name, text }] of own) {
-      await view.getByRole("button", { name, exact: true }).click();
-      await expect(view).toHaveAttribute("data-part", part);
-      await expect(view.getByText(text)).toBeVisible();
+// Two chats, because one with every assembly takes too long on a slow machine.
+const assemblies = [...new Set(Object.values(registry).map((p) => p.assembly))];
+for (const [half, group] of [
+  ["first", assemblies.slice(0, 6)],
+  ["second", assemblies.slice(6)],
+] as const)
+  test(`Each assembly opens, moves and shows its parts, ${half} half`, async ({
+    page,
+  }, info) => {
+    test.skip(info.project.name === "mobile", "Not about layout");
+    test.setTimeout(300_000);
+    // A small window, because drawing without a graphics card is slow.
+    await page.setViewportSize({ width: 480, height: 560 });
+    const errors: string[] = [];
+    page.on("pageerror", (e) => errors.push(e.message));
+    page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
+    await page.goto("./");
+    const parts = Object.entries(registry);
+    for (const assembly of group) {
+      const own = parts.filter(([, p]) => p.assembly === assembly);
+      await send(page, `Where is the ${own[0][0].replace("_", " ")}?`);
+      const view = page.locator(`[data-assembly="${assembly}"]`).last();
+      await expect(view.locator("canvas")).toBeVisible();
+      for (const [part, { name, text }] of own) {
+        await view.getByRole("button", { name, exact: true }).click();
+        await expect(view).toHaveAttribute("data-part", part);
+        await expect(view.getByText(text)).toBeVisible();
+      }
+      if (assembly === "ignition") continue;
+      const before = (await read(page)).phase;
+      await expect
+        .poll(async () => (await read(page)).phase, { timeout: 30_000 })
+        .not.toBe(before);
     }
-    if (assembly === "ignition") continue;
-    const before = (await read(page)).phase;
-    await expect
-      .poll(async () => (await read(page)).phase, { timeout: 30_000 })
-      .not.toBe(before);
-  }
-  // Only a few run at once. The first one wakes again when it is scrolled to.
-  expect(await canvases(page).count()).toBeLessThanOrEqual(4);
-  const oldest = page.locator(".scene").first();
-  await expect(oldest.locator("canvas")).toHaveCount(0);
-  await expect(oldest.locator("img")).toHaveCount(1);
-  await oldest.scrollIntoViewIfNeeded();
-  await expect(oldest.locator("canvas")).toBeVisible();
-  await expect.poll(() => canvases(page).count()).toBeLessThanOrEqual(4);
-  expect(errors).toEqual([]);
-});
+    // Only a few run at once. The first one wakes again when it is scrolled to.
+    expect(await canvases(page).count()).toBeLessThanOrEqual(4);
+    const oldest = page.locator(".scene").first();
+    await expect(oldest.locator("canvas")).toHaveCount(0);
+    await expect(oldest.locator("img")).toHaveCount(1);
+    await oldest.scrollIntoViewIfNeeded();
+    await expect(oldest.locator("canvas")).toBeVisible();
+    await expect.poll(() => canvases(page).count()).toBeLessThanOrEqual(4);
+    expect(errors).toEqual([]);
+  });

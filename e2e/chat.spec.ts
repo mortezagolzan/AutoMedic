@@ -54,7 +54,7 @@ test("Wake once on demand and show safety guidance before the service responds",
 }) => {
   let calls = 0;
   await page.route("**/health", async (route) => {
-    if (++calls === 1)
+    if (++calls <= 3)
       return route.fulfill({
         status: 200,
         contentType: "text/html",
@@ -67,12 +67,13 @@ test("Wake once on demand and show safety guidance before the service responds",
   await expect(page.getByRole("status")).toContainText("Starting AutoMedic");
   const input = page.getByRole("textbox", { name: "Message" });
   await input.fill(cases[3].turns[0]);
-  await expect(page.getByRole("alert")).toContainText("Avoid further driving");
   await input.press("Enter");
+  // The service has not answered yet.
+  await expect(page.getByRole("status")).toContainText("Avoid further driving");
   await expect(page.getByText("Immediate safety")).toBeVisible({
     timeout: 15000,
   });
-  expect(calls).toBeGreaterThan(1);
+  expect(calls).toBeGreaterThan(3);
 });
 
 test("Recover when a readiness request stalls", async ({ page }) => {
@@ -396,4 +397,49 @@ test("Dark by default, and a switch to light is remembered", async ({
   await page.getByRole("button", { name: "Switch to dark mode" }).click();
   expect(await shade()).toBe("rgb(33, 33, 33)");
   expect(errors).toEqual([]);
+});
+
+test("An emergency shows the warning, then the explanation and the view", async ({
+  page,
+}) => {
+  const { assembly, name, text } = registry.brake_pedal;
+  await page.route("**/v1/chat", (route) => {
+    const turnId = route.request().postDataJSON().turnId;
+    return route.fulfill({
+      headers: { "Access-Control-Allow-Origin": "*" },
+      json: {
+        turnId,
+        traceId: turnId,
+        status: "completed",
+        urgency: "urgent",
+        blocks: [
+          { type: "text", text: "Avoid further driving." },
+          { type: "text", text: "Fluid is probably leaking out." },
+          {
+            type: "scene",
+            scene: {
+              assembly,
+              focus: "brake_pedal",
+              name,
+              text,
+              highlight: ["brake_line"],
+              illustrative: true,
+            },
+          },
+        ],
+      },
+    });
+  });
+  await page.goto("./");
+  const input = page.getByRole("textbox", { name: "Message" });
+  await input.fill("now when i press the break it goes all the way down!");
+  // The model judges the message, so typing alone warns about nothing.
+  await expect(page.getByText("Avoid further driving")).toHaveCount(0);
+  await input.press("Enter");
+  await expect(page.locator(".urgent")).toContainText("Immediate safety");
+  await expect(page.locator(".urgent")).toContainText("Avoid further driving");
+  await expect(page.locator(".urgent")).not.toContainText("leaking");
+  await expect(page.getByText("Fluid is probably leaking out.")).toBeVisible();
+  await expect(page.locator(".urgent .scene")).toHaveCount(0);
+  await expect(page.locator(".scene canvas")).toBeVisible({ timeout: 30_000 });
 });

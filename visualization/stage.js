@@ -9,6 +9,7 @@ import { follow, plan } from "./camera/index.js";
 // Each assembly loads only when it is needed.
 const assemblies = {
   brakes: () => import("./assemblies/brakes/index.js"),
+  brake_hydraulics: () => import("./assemblies/brake_hydraulics/index.js"),
   ignition: () => import("./assemblies/ignition/index.js"),
   suspension: () => import("./assemblies/suspension/index.js"),
   cooling: () => import("./assemblies/cooling/index.js"),

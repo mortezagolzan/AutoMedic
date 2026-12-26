@@ -40,9 +40,17 @@ Take the commit from a successful [M1 run](https://github.com/mortezagolzan/Auto
 
 To replace the secret, update it in the Worker and in Render. Chat is unavailable until both match.
 
+## Missing 3D views
+
+The chat counts parts that drivers asked about and the 3D library does not have. List them with:
+
+```sh
+wrangler d1 execute <database> --remote --command "SELECT part,times,datetime(last,'unixepoch') AS last FROM view_wishes ORDER BY times DESC"
+```
+
 ## Limits
 
-- Render stops a free service after 15 idle minutes. The page shows a startup message while it wakes. The browser shows urgent braking guidance without waiting for the server.
+- Render stops a free service after 15 idle minutes. The page shows a startup message while it wakes. If a message sent during that time mentions failing brakes, the page shows the warning without waiting.
 - Rate limits are kept in memory and reset when the service restarts.
 - If D1 or the Worker is unavailable, the chat reports an error and does not invent an answer.
 - The package must stay public, or Render needs registry credentials to pull it.
