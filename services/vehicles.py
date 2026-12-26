@@ -80,6 +80,34 @@ SPOKEN = {
 FIND_MODEL = either({m for models in YEARS.values() for m in models})
 FIND_MAKE = either([n for m in MAKES for n in (m, *MAKES[m].get("aliases", []))])
 
+# Real words one letter away from a car name.
+ORDINARY = {
+    "BOLSTER",
+    "BOOSTER",
+    "BRICK",
+    "BUCK",
+    "CANCER",
+    "CARRY",
+    "CIVIL",
+    "COOLER",
+    "COPPER",
+    "CRUDE",
+    "ELITE",
+    "ELSE",
+    "HAMMER",
+    "MAXIM",
+    "SENTRY",
+    "SUMMER",
+}
+# Names distinct enough to recognize from a small typing mistake.
+DISTINCT = sorted(
+    {
+        n
+        for n in {*MAKES, *(m for models in YEARS.values() for m in models)}
+        if n.isalpha() and len(n) >= 5 and n not in WORDS | LOOSE_MAKES
+    }
+)
+
 # Everyday names for models the file lists differently.
 SAID = [
     (r"\b(?:MAZDA )?(?:MX-?5|MIATA)(?: MIATA)?\b", "MX-5 MIATA"),
@@ -117,6 +145,46 @@ def show(name):
         return w
 
     return re.sub(r"[^\W\d_]+", word, name)
+
+
+def one_letter_apart(a, b):
+    """True if one letter was changed, missed, added or swapped with its neighbour."""
+    if len(a) > len(b):
+        a, b = b, a
+    start = next(
+        (i for i, (x, y) in enumerate(zip(a, b, strict=False)) if x != y), len(a)
+    )
+    x, y = a[start:], b[start:]
+    if len(a) == len(b):
+        return x[1:] == y[1:] or (x[:2] == y[:2][::-1] and x[2:] == y[2:])
+    return x == y[1:]
+
+
+def spelled(text):
+    """Correct "civix 2012" to "CIVIC 2012", but only beside a year or a make."""
+    parts = re.split(r"([^\W_]+)", text)
+    words = parts[1::2]
+
+    def near(word):
+        word = plain(word)
+        if len(word) < 4 or word in ORDINARY or FIND_MODEL.fullmatch(word):
+            return None
+        if FIND_MAKE.fullmatch(word):
+            return None
+        found = [n for n in DISTINCT if one_letter_apart(word, n)]
+        return found[0] if len(found) == 1 else None
+
+    def anchor(word):
+        return re.fullmatch(YEAR, word) or key(word) in SPOKEN
+
+    # Two passes, so a corrected make can support the model after it.
+    for _ in range(2):
+        for i, word in enumerate(words):
+            beside = words[max(0, i - 1) : i] + words[i + 1 : i + 2]
+            if any(map(anchor, beside)) and (fixed := near(word)):
+                words[i] = fixed
+    parts[1::2] = words
+    return "".join(parts)
 
 
 def known(make, model):

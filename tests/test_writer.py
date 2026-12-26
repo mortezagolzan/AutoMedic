@@ -111,6 +111,21 @@ def shared(tmp_path_factory):
         yield config, groq, trace
 
 
+@pytest.fixture(scope="module")
+def another(tmp_path_factory):
+    """A second app, because one app allows 30 new chats a minute."""
+    trace = tmp_path_factory.mktemp("writer") / "trace.jsonl"
+    with running(trace) as (config, groq):
+        yield config, groq
+
+
+@pytest.fixture
+def fresh(another):
+    config, groq = another
+    groq.reset()
+    return config, groq
+
+
 @pytest.fixture
 def chat(shared):
     config, groq, _ = shared
@@ -144,7 +159,8 @@ def test_it_remembers_the_conversation_and_the_car(chat):
     assert said[:2] == ["My AC blows warm air", "2018 Honda Civic"]
     assert "only at red lights" in said[-1]
     assert '"model":"Civic"' in said[-1]
-    assert '"recalls":[{"number":' in said[-1]
+    assert '"recallsAsked":false' in said[-1]
+    assert '"recalls":' not in said[-1]
 
 
 def test_recall_cards_come_from_our_data(chat):
@@ -154,7 +170,8 @@ def test_recall_cards_come_from_our_data(chat):
     assert {r["number"] for r in recalls(answer)} == ELANTRA
     assert "model and year only" in words(answer)
     groq.plan = says(recalls=["2017-055"])
-    answer = ask(config, "My 2017 Elantra pedal feels odd in the cold")
+    car = "Any recalls for my 2017 Hyundai Elantra?"
+    answer = ask(config, car, "which one is about the brakes?")
     assert [r["number"] for r in recalls(answer)] == ["2017-055"]
 
 
@@ -405,12 +422,34 @@ def test_the_labelled_reply_is_read_strictly():
             parse(bad)
 
 
-def test_a_model_that_lists_every_recall_shows_no_cards(chat):
-    config, groq = chat
-    every = [r["number"] for r in recalls(ask(config, "2022 Ford F-150 recalls?"))]
-    assert len(every) > 5
-    for chosen, shown in ((every, []), (every[:5], every[:5])):
-        groq.plan = says(recalls=chosen)
-        answer = ask(config, "My 2022 Ford F-150 AC blows warm")
+def test_the_model_cannot_bring_up_recalls_by_itself(fresh):
+    config, groq = fresh
+    car = "2022 Ford F-150"
+    recall = recalls(ask(config, f"{car} recalls?"))[0]["number"]
+    extra = f"Recall {recall} may matter. There are recalls for this truck."
+    groq.plan = says(reply=f"{LONG} {extra}", recalls=[recall])
+    for turns in ((f"My {car} AC blows warm",), (f"{car} recalls?", "it has rust")):
+        answer = ask(config, *turns)
         assert answer["model"] == "gpt-oss-120b"
-        assert [r["number"] for r in recalls(answer)] == shown
+        assert not recalls(answer)
+        assert "recall" not in json.dumps(answer).lower()
+
+
+def test_the_problem_comes_before_the_car(fresh):
+    config, groq = fresh
+    question = "What is the make, model and year?"
+    groq.plan = says(reply=LONG, question=question)
+    assert question not in words(ask(config, "My AC blows warm air"))
+    assert '"askForCar":false' in groq.seen[-1][1]["messages"][-1]["content"]
+    assert question in words(ask(config, "My AC blows warm air", "since last week"))
+    # A recall question needs the car at once.
+    assert question in words(ask(config, "Any recalls?"))
+    groq.plan = says(reply=LONG, question="Does it make a noise?")
+    assert "make a noise?" in words(ask(config, "My AC blows warm air"))
+
+
+def test_one_question_is_asked_once(fresh):
+    config, groq = fresh
+    groq.plan = says(reply="Hi! What problem are you having with your car?")
+    answer = ask(config, "hi")
+    assert words(answer).count("?") == 1

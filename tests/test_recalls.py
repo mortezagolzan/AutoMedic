@@ -77,8 +77,8 @@ def test_seed_can_be_loaded_twice_without_duplicates():
         assert {r["number"] for r in found} == ELANTRA
 
 
-def test_brake_symptom_shows_recall_without_blaming_it(service):
-    answer = ask(service, "My 2017 Elantra brakes squeal")
+def test_brake_recall_question_does_not_blame_the_recall(service):
+    answer = ask(service, "My 2017 Elantra brakes squeal, any brake recalls?")
     assert [r["number"] for r in recalls(answer)] == ["2017-055"]
     assert "does not show what is causing" in words(answer)
     # Recalls for other parts are counted, not hidden.
@@ -228,3 +228,37 @@ def test_the_car_with_most_recalls_is_shown_in_full(service):
         listed = find_recalls(db, "Ford", "Maverick", 2022)
     assert len(listed) >= 30
     assert {r["number"] for r in recalls(answer)} == {r["number"] for r in listed}
+
+
+@pytest.mark.parametrize(
+    "turns",
+    [
+        ("My 2017 Elantra brakes squeal",),
+        ("My AC blows warm air", "2018 Honda Civic"),
+        ("2012 Honda Civic",),
+        ("2012 Honda Civic, any recalls?", "I have too much rust under the hood"),
+        ("2012 Honda Civic, any recalls?", "my 2012 Civic is rusty"),
+        ("hello",),
+    ],
+)
+def test_recalls_are_never_mentioned_unless_asked(service, turns):
+    answer = ask(service, *turns)
+    assert not recalls(answer)
+    assert "recall" not in json.dumps(answer).lower()
+
+
+def test_a_recall_request_ends_once_it_is_answered():
+    first = extract("2012 Civic, any recalls?", Facts())
+    assert first.recalls
+    assert not extract("I have rust under the hood", first).recalls
+    # These still mean the same recalls, or another car's.
+    for text in (
+        "which one is serious?",
+        "tell me about 2012-174",
+        "and a 2015 Corolla?",
+    ):
+        assert extract(text, first).recalls, text
+    assert extract("tell me about 2011-200", first).year == 2012
+    # A car given later answers the open question.
+    waiting = extract("any recalls?", Facts())
+    assert extract("2012 Civic", waiting).recalls

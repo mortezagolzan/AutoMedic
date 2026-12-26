@@ -1,7 +1,7 @@
 import re
 
 from services.common import NOTES, Facts
-from services.vehicles import YEARS, makers, recognize, related, show
+from services.vehicles import YEARS, makers, recognize, related, show, spelled
 
 EMERGENCY = "Stop as safely as possible. Avoid further driving. If you are in immediate danger, call 911 in Canada as soon as it is safe to do so. Arrange roadside assistance or a tow."
 DANGER = re.compile(
@@ -64,10 +64,19 @@ def vehicle(text, prior, year):
     return {"make": make, "model": model}, prior
 
 
+# "Which one is serious?" still means the recalls that were just listed.
+FOLLOW_UP = re.compile(
+    r"\bWHICH (?:ONES?|IS|ARE|OF)\b|\b(?:THEM|THEY|THOSE|THESE)\b"
+    r"|\bTHE (?:FIRST|SECOND|THIRD|LAST|OTHER) ONES?\b|\b\d{4}-\d{3}\b"
+)
+
+
 def extract(text: str, prior: Facts):
+    text = spelled(text)
+    before = prior
     s = text.upper()
     changes = {}
-    if year := re.search(r"\b(?:19|20)\d\d\b", s):
+    if year := re.search(r"\b(?:19|20)\d\d\b(?!-\d{3}\b)", s):
         changes["year"] = int(year[0])
     car, prior = vehicle(text, prior, changes.get("year"))
     changes.update(car)
@@ -81,7 +90,7 @@ def extract(text: str, prior: Facts):
     ignition = re.search(
         r"\bIGNITION\b|\bSPARK PLUG|\bCOILS?\b|\bMISFIR|\bSHAK|\bIDLE\b|\bP030\d\b", s
     )
-    asked = re.search(r"\bRECALL", s)
+    asked = re.search(r"\bRECALL", s) or (before.recalls and FOLLOW_UP.search(s))
     topic = problem(text)
     # A short reply such as "2.0 L" keeps the current topic.
     if brakes or ignition or asked or topic:
@@ -95,4 +104,11 @@ def extract(text: str, prior: Facts):
             changes["system"] = "ignition"
         else:
             changes["system"] = "all" if asked else None
-    return Facts.model_validate(prior.model_dump() | changes)
+    facts = Facts.model_validate(prior.model_dump() | changes)
+    car = (before.year, before.make, before.model)
+    answered = before.recalls and all(car)
+    if answered and not asked and car == (facts.year, facts.make, facts.model):
+        # The recalls were shown. Do not bring them up again until asked.
+        facts.recalls = False
+        facts.system = None if facts.system == "all" else facts.system
+    return facts

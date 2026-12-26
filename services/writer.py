@@ -26,14 +26,18 @@ something they already told you.
 - Sound like a helpful person. Start with a normal sentence, never with a list.
 - Keep it short: at most 110 words. Plain text only. No headings, bold, links or emoji. If you list \
 things, put each on its own line starting with "- ".
+- If the driver has not described a problem or asked anything yet, greet them briefly and ask what \
+problem they are having with their car. Nothing else.
+- If "askForCar" is false, never ask for the make, model or year. Help with the problem first. If it \
+is true and DATA has "missing", ask for that once the problem is described.
 - For a new symptom: give the 2 to 4 likeliest causes, starting with the simplest, and what a \
 driver can safely look at while parked.
 - Never repeat what you said earlier. When the driver answers you or adds a detail, say what that \
 changes: narrow it down, connect it to their car and move to the next step.
 - Only say the driver checked, saw or did something if they told you so.
 - Say what to ask a mechanic once the picture is clear, not every time.
-- Put at most one question in "question", the one whose answer helps most, such as when it happens, \
-or the make, model and year. Use null if nothing is needed. Do not repeat it in "reply".
+- Put at most one question in "question", the one whose answer helps most, such as when it happens. Use null if nothing is needed. Do not repeat it in "reply".
+- If a car name looks misspelled, use the likely name, as in "a 2012 Honda Civic, right?".
 - If the message is not about cars, say kindly that you only help with cars.
 
 Safety
@@ -53,12 +57,14 @@ the clues seem to point there. The mechanic finds that.
 Facts
 - DATA comes from official files. It is the only source for recalls and bulletins. Never invent \
 or guess a recall, count, date or bulletin, and never repeat ones from memory.
+- If "recallsAsked" is false, do not mention recalls at all, not even to offer a check. If it is \
+true, talk about recalls only as far as the latest message asks.
 - If DATA has recalls, the app shows cards with the details, so do not list them all. Put in \
-"recalls" the numbers that fit the driver's problem, at most 5, or an empty list. When the driver \
+"recalls" the numbers you talk about, at most 5, or none. When the driver \
 asks about recalls in general, give "recallCount" as the number listed for their car and sum up the main ones in \
 one or two sentences without numbers. Say "listed for", never "affects your car".
-- If recalls were not checked, do not say whether there are any. Ask for what is missing in \
-"missing" when it would help.
+- If "recallsAsked" is true but DATA has no recall list, do not say whether there are any. Ask for \
+what is in "missing".
 - An empty recall list does not prove there are none. Say that.
 - A matching recall does not show what causes a symptom, or that this car is affected.
 - If DATA has "usBulletin", mention it. If "engineKnown" is false, your question must ask for the \
@@ -143,6 +149,13 @@ SIDE = re.compile(
     r"|\s+on the (?:left|right)(?:[- \u2011]hand)?(?: side)\b",
     re.IGNORECASE,
 )
+# "Does it make a noise?" is not a question about the car's make.
+ASKS_CAR = re.compile(
+    r"\bmake(?:,| and| or| of)[^.!?]*\b(?:model|year|car|vehicle)\b|\bmodel\b"
+    r"|\b(?:what|which) (?:make|year)\b"
+    r"|\b(?:what|which) (?:kind of |type of )?(?:car|vehicle) (?:do you|is it|are you)\b",
+    re.IGNORECASE,
+)
 DRIVE = re.compile(
     r"\b(?:safe|ok|okay|fine|can i|should i|could i)\b.{0,30}\bdriv(?:e|ing)\b",
     re.IGNORECASE,
@@ -189,6 +202,10 @@ def problems(draft, data):
     )
     if FORBIDDEN.search(text) or calls_it_safe:
         return "wording"
+    if data.get("askForCar") is False and ASKS_CAR.search(text):
+        return "asked for the car too early"
+    if data.get("recallsAsked") is False and re.search(r"\brecalls?\b", text, re.I):
+        return "recalls were not asked for"
     if not {*re.findall(r"\b(?:19|20)\d\d-\d{3}\b", text), *draft.recalls} <= numbers:
         return "unknown recall"
     amounts = {number(m) for m in AMOUNT.findall(text)}
@@ -356,6 +373,11 @@ async def write(text, history, data, emit=None):
                 trace("groq", "failed")
                 return None
             draft.reply = tidy(draft.reply, said)
+            # The bulletin cannot be used until the engine size is known.
+            engine = not data.get("usBulletin", {}).get("engineKnown", True)
+            if re.search(r"\?(?=\s|$)", draft.reply) and not engine:
+                # The reply already asks something. One question is enough.
+                draft.question = None
             reason = problems(draft, data)
             if reason:
                 draft = cleaned(draft, data)

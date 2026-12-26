@@ -400,8 +400,9 @@ function Chat() {
                       )}
                       {reply.model && (
                         <small className="writer">
-                          Written by AI ({reply.model}). Recall cards come from
-                          Transport Canada.
+                          Written by AI ({reply.model}).
+                          {reply.blocks.some((b) => b.type === "recall") &&
+                            " Recall cards come from Transport Canada."}
                         </small>
                       )}
                     </section>
