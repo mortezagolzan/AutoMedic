@@ -13,11 +13,12 @@ let warming: Promise<void> | undefined;
 function ready() {
   if (warming) return warming;
   warming = (async () => {
-    const signal = AbortSignal.timeout(100_000);
-    while (!signal.aborted) {
+    const deadline = Date.now() + 100_000;
+    while (Date.now() < deadline) {
       try {
         const response = await fetch(api + "/health", {
-          signal,
+          // One stalled connection must not hold up the whole chat.
+          signal: AbortSignal.timeout(8000),
           cache: "no-store",
         });
         if (response.ok && (await response.json()).status === "ready") return;

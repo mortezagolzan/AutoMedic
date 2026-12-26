@@ -72,3 +72,19 @@ test("Wake once on demand and show safety guidance before the service responds",
   });
   expect(calls).toBeGreaterThan(1);
 });
+
+test("Recover when a readiness request stalls", async ({ page }) => {
+  let calls = 0;
+  await page.route("**/health", async (route) => {
+    // Never answer the first request.
+    if (++calls > 1) await route.continue();
+  });
+  await page.goto("./");
+  const input = page.getByRole("textbox", { name: "Message" });
+  await input.fill(cases[1].turns[0]);
+  await input.press("Enter");
+  await expect(page.getByRole("status")).toContainText("Starting AutoMedic");
+  await expect(page.getByText(/What engine size/)).toBeVisible({
+    timeout: 20000,
+  });
+});
