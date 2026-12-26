@@ -60,7 +60,7 @@ The views use Three.js ([MIT licence](apps/web/public/three-LICENSE.txt)), which
 2. The [Parts agent](services/parts.py) gets the offers from its [demo catalogue](data/parts.json). It keeps only new, in-stock parts that fit and come in the same amount, then sorts them by price.
 3. Our code builds the table and the links. The AI never sees the prices, and a sentence in which it states an amount is removed.
 
-Unknown shipping is shown as unknown, and there is no installed total. A part that is not in the catalogue gets store links only. When a message describes danger, no prices are shown.
+Unknown shipping is shown as unknown, and there is no installed total. A part that is not in the catalogue gets store links only. The first time a message describes danger, only the warning and advice are shown. A driver who was warned and still asks gets the prices under them.
 
 ## How replies are written
 

@@ -79,6 +79,19 @@ def sold(name):
     return SOLD.get(re.sub(r"^(?:front|rear) ", "", singular(name)))
 
 
+def table(prices, danger, car, history):
+    """What to do about prices: "show" them, "ask" for the car, "wait" for safety or None."""
+    if not prices:
+        return None
+    # A first warning stands alone. A driver who was warned before may still ask.
+    if danger and not any(h.danger for h in history):
+        return "wait"
+    # Parts depend on the car, so ask for it first. Asking once is enough.
+    if not car and not (history and history[-1].waiting):
+        return "ask"
+    return "show"
+
+
 def wants_prices(text, history):
     """Parts to price. Used only when the model is unavailable, like the words above."""
     text = " ".join(text.lower().replace("-", " ").split())
