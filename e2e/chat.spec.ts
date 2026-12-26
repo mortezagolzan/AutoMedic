@@ -54,7 +54,7 @@ test("Wake once on demand and show safety guidance before the service responds",
 }) => {
   let calls = 0;
   await page.route("**/health", async (route) => {
-    if (++calls === 1)
+    if (++calls <= 3)
       return route.fulfill({
         status: 200,
         contentType: "text/html",
@@ -73,7 +73,7 @@ test("Wake once on demand and show safety guidance before the service responds",
   await expect(page.getByText("Immediate safety")).toBeVisible({
     timeout: 15000,
   });
-  expect(calls).toBeGreaterThan(1);
+  expect(calls).toBeGreaterThan(3);
 });
 
 test("Recover when a readiness request stalls", async ({ page }) => {
