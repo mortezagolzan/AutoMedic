@@ -16,5 +16,5 @@ docker run -d --name automedic --network host --memory 512m --memory-swap 512m -
   -e PORT=8080 -e RENDER_EXTERNAL_URL=http://127.0.0.1:8080 \
   -e D1_GATEWAY_URL=http://127.0.0.1:8787 -e D1_GATEWAY_KEY automedic-render:ci
 python3 infra/render/restart.py
-npm run e2e
+M1_SLOW_CPU=1 npm run e2e
 docker stats automedic --no-stream --format '{{.Name}} {{.MemUsage}}'

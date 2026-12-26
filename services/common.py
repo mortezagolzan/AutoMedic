@@ -4,6 +4,7 @@ import json
 import os
 import secrets
 import sqlite3
+import ssl
 from pathlib import Path
 from typing import Annotated, Literal
 from uuid import UUID, uuid4
@@ -16,6 +17,7 @@ REVISION = "2025-11-25"
 SKILL = "assess-bulletin"
 SEED = json.loads((ROOT / "data/bulletin.json").read_text())
 TTL = 1800
+TLS = ssl.create_default_context()
 
 
 def uid():

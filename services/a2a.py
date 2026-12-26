@@ -8,7 +8,7 @@ from uuid import UUID
 import httpx
 from pydantic import TypeAdapter
 
-from services.common import SKILL, Facts, Finding, Strict, uid
+from services.common import SKILL, TLS, Facts, Finding, Strict, uid
 
 DISCOVERY = "/.well-known/agent-card.json"
 URL = os.environ.get("DIAGNOSIS_URL", "http://127.0.0.1:8791")
@@ -172,7 +172,7 @@ class DiagnosisClient:
         async with (
             asyncio.timeout(24 if os.getenv("D1_GATEWAY_URL") else 6),
             httpx.AsyncClient(
-                base_url=URL, headers=headers, trust_env=False, timeout=25
+                base_url=URL, headers=headers, trust_env=False, timeout=25, verify=TLS
             ) as http,
         ):
             if self.revision != CARD["version"]:

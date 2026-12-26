@@ -61,7 +61,9 @@ call("/v1/sessions", {}, status=403, origin="https://example.org")
 token = call("/v1/sessions", {}, status=201)["token"]
 other = call("/v1/sessions", {}, status=201)["token"]
 first, second = map(turn, cases[1]["turns"])
+started = time.monotonic()
 question = call("/v1/chat", first, token)
+print(f"First reply took {time.monotonic() - started:.1f}s")
 assert question["status"] == "needs_input", question["status"]
 path = "/v1/tasks/" + question["taskId"]
 subprocess.run(["docker", "restart", "automedic"], check=True)
@@ -70,7 +72,9 @@ assert call("/v1/chat", first, token) == question
 call("/v1/chat", first | {"text": "changed"}, token, status=409)
 call(path, token=other, status=404)
 assert call(path, token=token)["status"] == "TASK_STATE_INPUT_REQUIRED"
+started = time.monotonic()
 answer = call("/v1/chat", second, token)
+print(f"First reply after restart took {time.monotonic() - started:.1f}s")
 assert answer["status"] == "completed"
 assert any(
     block.get("source", {}).get("id") == "HMA-20-FL-001H-P1"

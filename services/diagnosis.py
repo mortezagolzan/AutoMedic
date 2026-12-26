@@ -14,6 +14,7 @@ from pydantic import TypeAdapter, ValidationError
 from services.a2a import CARD, DISCOVERY, Control, Send, Task
 from services.common import (
     REVISION,
+    TLS,
     TOOL,
     TTL,
     Query,
@@ -60,8 +61,10 @@ async def lookup(facts):
     url = os.environ["KNOWLEDGE_URL"] + "/mcp"
     headers = {"Authorization": "Bearer " + os.environ["KNOWLEDGE_KEY"]}
     async with (
-        asyncio.timeout(4),
-        httpx.AsyncClient(headers=headers, trust_env=False) as client,
+        asyncio.timeout(15 if store.url else 4),
+        httpx.AsyncClient(
+            headers=headers, trust_env=False, verify=TLS, timeout=15
+        ) as client,
         streamable_http_client(url, http_client=client) as (read, write, _),
         ClientSession(read, write) as session,
     ):
