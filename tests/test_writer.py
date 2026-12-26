@@ -403,3 +403,14 @@ def test_the_labelled_reply_is_read_strictly():
     for bad in ("Hi.", "DANGER: maybe\nHi.", ""):
         with pytest.raises(ValueError, match="layout"):
             parse(bad)
+
+
+def test_a_model_that_lists_every_recall_shows_no_cards(chat):
+    config, groq = chat
+    every = [r["number"] for r in recalls(ask(config, "2022 Ford F-150 recalls?"))]
+    assert len(every) > 5
+    for chosen, shown in ((every, []), (every[:5], every[:5])):
+        groq.plan = says(recalls=chosen)
+        answer = ask(config, "My 2022 Ford F-150 AC blows warm")
+        assert answer["model"] == "gpt-oss-120b"
+        assert [r["number"] for r in recalls(answer)] == shown

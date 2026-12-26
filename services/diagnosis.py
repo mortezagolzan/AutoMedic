@@ -316,7 +316,8 @@ async def converse(part, bulletin, recall, source, found, emit=None):
     if every:
         cards = matching(facts, current)
     else:
-        chosen = set(written.recalls)
+        # The model may pick up to 5. More means it listed them instead of choosing.
+        chosen = set(written.recalls if len(written.recalls) <= 5 else [])
         cards = [r for r in current.recalls if r.number in chosen] if current else []
     notes = []
     if cards or (every and current):
