@@ -3,33 +3,87 @@ import type { Scene } from "../packages/contracts";
 import registry from "./component-registry.json";
 import type { Part, Stage } from "./stage.js";
 
-// Only one 3D view runs at a time. Opening another closes it.
-let closeOther: (() => void) | undefined;
+const icons = {
+  up: "M12 19V5M6 11l6-6 6 6",
+  down: "M12 5v14M6 13l6 6 6-6",
+  new: "M12 20h8M4 16.5V20h3.5L18.7 8.8a2 2 0 0 0 0-2.8l-.7-.7a2 2 0 0 0-2.8 0z",
+  plus: "M12 5v14M5 12h14",
+  minus: "M5 12h14",
+  pause: "M9 6v12M15 6v12",
+  play: "M8 5.5v13l10-6.5z",
+  reset: "M4 12a8 8 0 1 0 2.6-5.9M4 4v4.5h4.5",
+};
+export const Icon = ({ name }: { name: keyof typeof icons }) => (
+  <svg className="icon" viewBox="0 0 24 24" aria-hidden="true">
+    <path d={icons[name]} />
+  </svg>
+);
+
+// Browsers allow few 3D views at once. Past this many, the one out of sight the longest
+// rests as a still picture, and wakes when the driver scrolls back to it.
+const MOST = 4;
+type Card = { seen: number; visible: boolean; rest(): void };
+const awake = new Set<Card>();
+function makeRoom() {
+  const hidden = [...awake]
+    .filter((c) => !c.visible)
+    .sort((a, b) => a.seen - b.seen);
+  while (awake.size > MOST && hidden.length) hidden.shift()!.rest();
+}
 
 export function SceneCard({ scene }: { scene: Scene }) {
   const parts = (Object.keys(registry) as Part[]).filter(
     (p) => registry[p].assembly === scene.assembly,
   );
+  const figure = useRef<HTMLElement>(null);
   const stage = useRef<HTMLDivElement>(null);
   const label = useRef<HTMLSpanElement>(null);
   const viewer = useRef<Stage>(null);
+  const card = useRef<Card>(null);
+  const losses = useRef(0);
   const [can, setCan] = useState<{ playing: boolean; demo?: string }>();
   const [part, setPart] = useState<Part>(scene.focus);
-  const [open, setOpen] = useState(true);
+  const [still, setStill] = useState("");
+  const [on, setOn] = useState(true);
   const [state, setState] = useState<"loading" | "ready" | "failed">("loading");
   const [paused, setPaused] = useState(
     () => matchMedia("(prefers-reduced-motion: reduce)").matches,
   );
   useEffect(() => {
-    if (!open) return;
+    const me: Card = {
+      seen: performance.now(),
+      visible: true,
+      rest() {
+        setStill(viewer.current?.picture() ?? "");
+        setOn(false);
+        awake.delete(me);
+      },
+    };
+    card.current = me;
+    // Wake a little early, so that it is ready when it scrolls into view.
+    const watch = new IntersectionObserver(
+      ([e]) => {
+        me.visible = e.isIntersecting;
+        me.seen = performance.now();
+        if (e.isIntersecting) setOn(true);
+        else makeRoom();
+      },
+      { rootMargin: "300px 0px" },
+    );
+    watch.observe(figure.current!);
+    return () => {
+      watch.disconnect();
+      awake.delete(me);
+    };
+  }, []);
+  useEffect(() => {
+    if (!on) return;
     let gone = false;
     let made: Stage | undefined;
-    const close = () => setOpen(false);
-    closeOther?.();
-    closeOther = close;
+    const again = Boolean(can);
+    awake.add(card.current!);
+    makeRoom();
     setState("loading");
-    const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
-    setPaused(reduced);
     // The 3D code is large, so it loads only when a view is needed.
     import("./stage.js")
       .then(async ({ createStage, load }) => {
@@ -37,7 +91,8 @@ export function SceneCard({ scene }: { scene: Scene }) {
         if (gone || !stage.current) return;
         made = createStage(stage.current, build, {
           highlight: scene.highlight,
-          reduced,
+          reduced: matchMedia("(prefers-reduced-motion: reduce)").matches,
+          paused,
           onPart: setPart,
           onPause: setPaused,
           onLabel(at) {
@@ -46,11 +101,18 @@ export function SceneCard({ scene }: { scene: Scene }) {
             if (at)
               label.current.style.transform = `translate(${at.x}px, ${at.y}px)`;
           },
-          onLost: () => setState("failed"),
+          onLost() {
+            // The browser took the 3D view away. Try once more before giving up.
+            if (++losses.current > 1) return setState("failed");
+            setOn(false);
+            setTimeout(() => card.current?.visible && setOn(true), 300);
+          },
         });
         viewer.current = made;
         setCan({ playing: made.playing, demo: made.demo });
-        made.open(scene.focus);
+        // The first time it travels to the part. Later it is simply there.
+        if (again) made.stay(part);
+        else made.open(scene.focus);
         setState("ready");
       })
       .catch(() => !gone && setState("failed"));
@@ -58,75 +120,97 @@ export function SceneCard({ scene }: { scene: Scene }) {
       gone = true;
       made?.dispose();
       viewer.current = null;
-      if (closeOther === close) closeOther = undefined;
     };
-  }, [open]);
-  // Text after the view, or another view closing, must not push it off the screen.
-  useEffect(() => {
-    if (state === "ready") stage.current?.scrollIntoView({ block: "nearest" });
-  }, [state]);
+  }, [on]);
   const also = scene.highlight.map((p) => registry[p].name.toLowerCase());
+  const ready = on && state === "ready";
   return (
-    <figure className="scene" data-assembly={scene.assembly} data-part={part}>
-      {!open ? (
-        <button className="quiet" onClick={() => setOpen(true)}>
-          Open the 3D view: {scene.name}
-        </button>
-      ) : state === "failed" ? (
+    <figure
+      className="scene"
+      ref={figure}
+      data-assembly={scene.assembly}
+      data-part={part}
+    >
+      {state === "failed" ? (
         <p className="flat">
           3D is not available in this browser. Here is a description instead.
         </p>
       ) : (
-        <div className="stage" ref={stage}>
-          {state === "loading" && <p className="flat">Loading the 3D view…</p>}
-          <span ref={label} className="pin" hidden>
-            {registry[part].name}
-          </span>
-        </div>
-      )}
-      {open && state === "ready" && (
-        <div className="tools">
-          <div role="group" aria-label="Parts">
+        <>
+          <div className="stage">
+            <div className="view" ref={stage} />
+            {!ready &&
+              (still ? (
+                <img src={still} alt="" />
+              ) : (
+                <p className="flat">Loading the 3D view…</p>
+              ))}
+            <span ref={label} className="pin" hidden>
+              {registry[part].name}
+            </span>
+            {can?.demo && (
+              <button
+                className="demo"
+                disabled={!ready}
+                onClick={() => viewer.current?.act()}
+              >
+                {can.demo}
+              </button>
+            )}
+            <div className="controls" role="group" aria-label="View controls">
+              {can?.playing && (
+                <button
+                  aria-label={paused ? "Play" : "Pause"}
+                  title={paused ? "Play" : "Pause"}
+                  disabled={!ready}
+                  onClick={() => viewer.current?.toggle()}
+                >
+                  <Icon name={paused ? "play" : "pause"} />
+                </button>
+              )}
+              <button
+                aria-label="Zoom in"
+                title="Zoom in"
+                disabled={!ready}
+                onClick={() => viewer.current?.zoom(0.8)}
+              >
+                <Icon name="plus" />
+              </button>
+              <button
+                aria-label="Zoom out"
+                title="Zoom out"
+                disabled={!ready}
+                onClick={() => viewer.current?.zoom(1.25)}
+              >
+                <Icon name="minus" />
+              </button>
+              <button
+                aria-label="Reset view"
+                title="Reset view"
+                disabled={!ready}
+                onClick={() => viewer.current?.show(scene.focus)}
+              >
+                <Icon name="reset" />
+              </button>
+            </div>
+          </div>
+          <div className="parts" role="group" aria-label="Parts">
             {parts.map((p) => (
               <button
                 key={p}
                 aria-pressed={p === part}
+                disabled={!ready}
                 onClick={() => viewer.current?.show(p)}
               >
                 {registry[p].name}
               </button>
             ))}
           </div>
-          <div role="group" aria-label="View controls">
-            {can?.demo && (
-              <button onClick={() => viewer.current?.act()}>{can.demo}</button>
-            )}
-            {can?.playing && (
-              <button onClick={() => viewer.current?.toggle()}>
-                {paused ? "Play" : "Pause"}
-              </button>
-            )}
-            <button
-              aria-label="Zoom in"
-              onClick={() => viewer.current?.zoom(0.8)}
-            >
-              +
-            </button>
-            <button
-              aria-label="Zoom out"
-              onClick={() => viewer.current?.zoom(1.25)}
-            >
-              −
-            </button>
-            <button onClick={() => viewer.current?.show(scene.focus)}>
-              Reset view
-            </button>
-          </div>
-        </div>
+        </>
       )}
       <figcaption>
         <p aria-live="polite">{registry[part].text}</p>
-        {also.length > 0 && open && state !== "failed" && (
+        {also.length > 0 && state !== "failed" && (
           <p>Glowing parts are also worth a look: {also.join(", ")}.</p>
         )}
         <small>Generic illustration. Your car may look different.</small>

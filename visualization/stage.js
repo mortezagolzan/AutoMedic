@@ -44,7 +44,7 @@ function own(groups) {
 export function createStage(
   stage,
   build,
-  { highlight, reduced, onPart, onPause, onLabel, onLost },
+  { highlight, reduced, paused = reduced, onPart, onPause, onLabel, onLost },
 ) {
   const scene = new T.Scene(),
     cam = new T.PerspectiveCamera(34, 1, 0.006, 60);
@@ -83,7 +83,6 @@ export function createStage(
   let part = first,
     wanted = null,
     phase = 0,
-    paused = reduced,
     demo = null,
     anim = null,
     opened = 0,
@@ -339,6 +338,18 @@ export function createStage(
       };
       if (reduced) go();
       else waiting = setTimeout(go, 1000);
+    },
+    /** Show a part at once, for a view that was open before. */
+    stay(name) {
+      settled = true;
+      for (const c of covers.values())
+        c.ghost = c.behind.includes(name) ? 1 : 0;
+      move(name, { instant: true });
+    },
+    /** What is on screen now, as an image. */
+    picture() {
+      draw(performance.now());
+      return canvas.toDataURL();
     },
     show(name) {
       stopWaiting();

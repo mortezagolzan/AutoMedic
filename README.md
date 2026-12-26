@@ -56,7 +56,7 @@ The views use Three.js ([MIT licence](apps/web/public/three-LICENSE.txt)), which
 3. **[Groq](services/writer.py) writes the reply** from those facts and the last few messages. The reply streams to the page sentence by sentence.
 4. **Every sentence is checked before it is shown.** One that brings up recalls nobody asked about, names an unknown recall, denies a listed one, gives a price or link, or says a car is safe to drive is removed. Recall cards and links always come from our own data.
 
-If Groq is down, over its free limit or too little of a reply is left, the chat shows a fixed answer from the same facts. `gpt-oss-120b` is tried first and `gpt-oss-20b` when its limit is reached. The page names the model that wrote each reply. Groq cannot stream its strict JSON output, so the model writes labelled text that our code reads and checks.
+If Groq is down, over its free limit or too little of a reply is left, the chat shows a fixed answer from the same facts. `gpt-oss-120b` is tried first and `gpt-oss-20b` when its limit is reached. The model that wrote a reply is named under “How this was answered”. Groq cannot stream its strict JSON output, so the model writes labelled text that our code reads and checks.
 
 VINs, email addresses, phone numbers and postal codes are removed before a message is stored or sent to Groq. Other text the driver types is sent, so the page asks them to leave out personal details. Set `GROQ_API_KEY` in Render, or in a private `.env` file for the local demo. Only the Diagnosis service receives it.
 
