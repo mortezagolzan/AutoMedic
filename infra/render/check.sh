@@ -7,7 +7,11 @@ cd infra/render
 printf 'D1_GATEWAY_KEY=%s\n' "$D1_GATEWAY_KEY" > .dev.vars
 wrangler d1 execute DB --local --file ../../data/knowledge.sql
 wrangler d1 execute DB --local --file ../../data/corpus.sql
-wrangler d1 execute DB --local --file ../../data/recalls.sql
+# The local emulator fails on large files, so load whole lines in smaller parts.
+split -C 700k -d --additional-suffix=.sql ../../data/recalls.sql "$RUNNER_TEMP/recalls-"
+for part in "$RUNNER_TEMP"/recalls-*.sql; do
+  wrangler d1 execute DB --local --file "$part" > /dev/null
+done
 wrangler d1 execute DB --local --file dist/migration.sql
 wrangler dev --local --ip 127.0.0.1 --port 8787 > "$RUNNER_TEMP/worker.log" 2>&1 &
 trap 'kill $! || true' EXIT

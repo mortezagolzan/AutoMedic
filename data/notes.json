@@ -1,0 +1,187 @@
+[
+  {
+    "id": "brake-noise",
+    "match": "(?:BRAK|ROTOR|CALIPER).{0,60}(?:NOIS|SQUEA|SQUEL|GRIND|GROAN|PULSAT|VIBRAT|SHAK|SHUDDER)|(?:NOIS|SQUEA|SQUEL|GRIND|GROAN|PULSAT|VIBRAT|SHAK|SHUDDER)\\w*.{0,60}BRAK",
+    "title": "Brake noise or shaking",
+    "causes": [
+      "Worn brake pads",
+      "Rust or grooves on the rotors",
+      "Uneven rotors, which can shake the pedal",
+      "A sticking caliper"
+    ],
+    "stop": "Get grinding checked right away. Do not drive if the pedal feels soft, sinks or the car takes longer to stop.",
+    "ask": "How much pad is left, and are the rotors and calipers in good shape?"
+  },
+  {
+    "id": "misfire",
+    "match": "MISFIR|\\bP030\\d\\b|(?:ENGINE|IDL).{0,40}(?:SHAK|ROUGH|STUMBL|VIBRAT)|(?:SHAK|ROUGH|STUMBL|VIBRAT)\\w*.{0,40}(?:IDL|ENGINE)|SPARK PLUG|IGNITION COIL",
+    "title": "Rough idle or misfire",
+    "causes": [
+      "Worn spark plugs",
+      "A failing ignition coil",
+      "A fuel injector or air leak fault",
+      "Low compression in a cylinder"
+    ],
+    "stop": "A flashing check-engine light means you should ease off and stop safely as soon as you can.",
+    "ask": "Which cylinder is misfiring, and what did you test before replacing parts?"
+  },
+  {
+    "id": "ac",
+    "match": "\\bA/?C\\b.{0,40}(?:BLOW|WARM|HOT|COLD|COOL|WORK|WEAK|NOIS|SMELL)|\\bAIR[ -]?CON|(?:WARM|HOT|NO COLD) AIR",
+    "title": "Air conditioning not cooling",
+    "causes": [
+      "Low refrigerant, usually from a slow leak",
+      "A compressor or its electrical control not switching on",
+      "A blocked condenser or cabin air filter",
+      "A stuck blend door inside the dash"
+    ],
+    "stop": "The car is usually safe to drive. Stop using the A/C if you hear grinding or smell burning.",
+    "ask": "Can you check for a refrigerant leak before recharging the system?"
+  },
+  {
+    "id": "no-heat",
+    "match": "\\bNO HEAT|HEATER|HEAT (?:DOES|IS|WONT|WON'T|NOT)|BLOWS? COLD",
+    "title": "Heater not warming",
+    "causes": [
+      "Low coolant",
+      "A thermostat stuck open",
+      "A partly blocked heater core",
+      "A stuck blend door inside the dash"
+    ],
+    "stop": "Avoid driving if you cannot keep the windshield clear, or if the temperature gauge climbs.",
+    "ask": "Is the coolant level right, and does the engine reach its normal temperature?"
+  },
+  {
+    "id": "no-start",
+    "match": "(?:WONT|WON'T|WON’T|NOT|DOESNT|DOESN'T|DOESN’T|CANT|CAN'T|HARD TO|NO) START|\\bNO CRANK|DEAD BATTERY|\\bBATTERY\\b|ALTERNATOR|CLICKING",
+    "title": "Not starting or weak battery",
+    "causes": [
+      "A weak or old battery, especially in the cold",
+      "Loose or corroded battery connections",
+      "An alternator that is not charging",
+      "A starter fault"
+    ],
+    "stop": "If the battery light comes on while driving, the engine may stop. Pull over somewhere safe and get help.",
+    "ask": "Can you test the battery, the alternator and the starter before replacing any of them?"
+  },
+  {
+    "id": "overheating",
+    "match": "OVERHEAT|TEMP(?:ERATURE)? (?:GAUGE|LIGHT|WARNING)|RUNNING HOT|COOLANT|ANTIFREEZE|\\bSTEAM",
+    "title": "Overheating or losing coolant",
+    "causes": [
+      "A coolant leak",
+      "A thermostat stuck closed",
+      "A cooling fan or water pump fault",
+      "A leaking head gasket"
+    ],
+    "stop": "Stop somewhere safe and turn the engine off if the gauge is high or you see steam. Never open a hot radiator cap.",
+    "ask": "Can you pressure-test the cooling system and check for the leak?"
+  },
+  {
+    "id": "oil",
+    "match": "OIL (?:LIGHT|PRESSURE|WARNING|LEAK|LAMP)|(?:LEAK|BURN|LOS)\\w* OIL|LOW OIL",
+    "title": "Oil warning or oil loss",
+    "causes": [
+      "A low oil level",
+      "An oil leak from a seal or gasket",
+      "A worn or failed oil pump or sensor"
+    ],
+    "stop": "If the red oil light is on, stop safely and turn the engine off. Driving on can ruin the engine within minutes.",
+    "ask": "Can you measure the oil pressure and find where the oil is going?"
+  },
+  {
+    "id": "fuel-smell",
+    "match": "(?:SMELL|ODOU?R|LEAK)\\w*.{0,20}\\b(?:GAS|GASOLINE|FUEL)\\b|\\b(?:GAS|GASOLINE|FUEL)\\b.{0,12}(?:SMELL|ODOU?R|LEAK)",
+    "title": "Fuel smell or leak",
+    "causes": [
+      "A loose or worn fuel cap",
+      "A leaking fuel line or seal",
+      "A fault in the system that captures fuel vapour"
+    ],
+    "stop": "Do not drive or start the car if the smell is strong or you see fuel. Keep flames away and arrange a tow.",
+    "ask": "Can you check the fuel system for leaks before I drive it again?"
+  },
+  {
+    "id": "steering",
+    "match": "STEERING.{0,40}(?:SHAK|VIBRAT|WOBBL|STIFF|HEAVY|HARD|LOOSE)|(?:SHAK|VIBRAT|WOBBL)\\w*.{0,40}(?:STEERING|HIGHWAY|SPEED|KM)|PULLS? TO|DRIFTS? TO|ALIGNMENT",
+    "title": "Steering shake or pulling",
+    "causes": [
+      "Wheels out of balance, or snow and ice packed in a wheel",
+      "Uneven tire wear or low tire pressure",
+      "Wheel alignment out of adjustment",
+      "Worn steering or suspension parts"
+    ],
+    "stop": "Stop driving if the steering feels loose, suddenly heavy, or the shaking gets worse quickly. It can mean a loose wheel.",
+    "ask": "Can you check the wheel nuts, balance, tires and steering joints?"
+  },
+  {
+    "id": "suspension",
+    "match": "CLUNK|\\bBUMPS?\\b|SUSPENSION|\\bSTRUTS?\\b|\\bSHOCKS?\\b|\\bRATTL",
+    "title": "Clunk or rattle over bumps",
+    "causes": [
+      "Worn stabilizer links or bushings",
+      "Worn struts or shock absorbers",
+      "A worn ball joint or control arm",
+      "A loose heat shield or exhaust part"
+    ],
+    "stop": "Avoid driving if the clunk comes with loose steering or a leaning car.",
+    "ask": "Can you check the ball joints and control arms first?"
+  },
+  {
+    "id": "transmission",
+    "match": "TRANSMISSION|\\bGEARS?\\b|SHIFTING|SLIPPING|\\bCLUTCH\\b",
+    "title": "Rough shifting or slipping",
+    "causes": [
+      "Low or old transmission fluid",
+      "A sensor or software fault",
+      "A worn clutch or internal wear"
+    ],
+    "stop": "Stop driving if the car loses drive, or if you smell burning.",
+    "ask": "Can you check the fluid and read the transmission codes before suggesting a rebuild?"
+  },
+  {
+    "id": "tires",
+    "match": "\\bTIRES?\\b|\\bTPMS\\b|\\bFLAT\\b",
+    "title": "Tire pressure or tire wear",
+    "causes": [
+      "Pressure that dropped in cold weather",
+      "A slow leak or puncture",
+      "A failing pressure sensor",
+      "Uneven wear from alignment"
+    ],
+    "stop": "Do not drive on a flat tire or one with a bulge or cut in the side.",
+    "ask": "Can you check for a puncture and measure the tread depth?"
+  },
+  {
+    "id": "wheel-noise",
+    "match": "HUMMING|WHIRRING|WHEEL BEARING|(?:ROAR|HUM)\\w* NOISE",
+    "title": "Humming that changes with speed",
+    "causes": [
+      "A worn wheel bearing",
+      "Uneven tire wear",
+      "Winter tire tread noise"
+    ],
+    "stop": "Avoid driving if the wheel feels loose or the noise becomes grinding.",
+    "ask": "Can you check the wheel bearings for play?"
+  },
+  {
+    "id": "belt",
+    "match": "(?:SQUEAL|SQUEAK|CHIRP)(?!.{0,40}BRAK)",
+    "title": "Squeal or chirp from the engine",
+    "causes": ["A worn or loose drive belt", "A worn belt tensioner or pulley"],
+    "stop": "Stop safely if the noise comes with a battery light, heavy steering or a rising temperature.",
+    "ask": "Can you check the drive belt, tensioner and pulleys?"
+  },
+  {
+    "id": "check-engine",
+    "match": "CHECK[ -]?ENGINE|ENGINE LIGHT|\\b[PBCU]\\d{4}\\b",
+    "title": "Check-engine light",
+    "causes": [
+      "A loose fuel cap",
+      "A sensor or emissions fault",
+      "A misfire, which can feel like shaking"
+    ],
+    "stop": "A flashing light means you should ease off and stop safely as soon as you can.",
+    "ask": "Can you read the stored codes and show me what they point to before replacing parts?"
+  }
+]

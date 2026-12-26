@@ -81,8 +81,8 @@ assert any(
     for block in answer["blocks"]
 )
 recalls = call("/v1/chat", turn("Any recalls for my 2017 Hyundai Elantra?"), other)
-assert [b["recall"]["number"] for b in recalls["blocks"] if b["type"] == "recall"] == [
-    "2017-055"
+assert "2017-055" in [
+    b["recall"]["number"] for b in recalls["blocks"] if b["type"] == "recall"
 ]
 call("/v1/session", token=token, method="DELETE", status=204)
 call(path, token=token, status=401)

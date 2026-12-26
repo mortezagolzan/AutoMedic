@@ -20,7 +20,8 @@ RECALL_PAGE = "https://wwwapps.tc.gc.ca/Saf-Sec-Sur/7/VRDB-BDRV/search-recherche
 REVISION = "2025-11-25"
 SKILL = "assess-bulletin"
 SEED = json.loads((ROOT / "data/bulletin.json").read_text())
-MOST_RECALLS = 5
+NOTES = {n["id"]: n for n in json.loads((ROOT / "data/notes.json").read_text())}
+MOST_RECALLS = 40
 TTL = 1800
 TLS = ssl.create_default_context()
 
@@ -84,6 +85,7 @@ class Facts(Vehicle):
     # What the driver is asking about, kept apart from the vehicle itself.
     system: Literal["brakes", "ignition", "all"] | None = None
     recalls: bool = False
+    topic: Annotated[str, Field(pattern=r"^[a-z-]{2,20}$")] | None = None
 
 
 class Query(Vehicle):
@@ -112,7 +114,8 @@ class Recall(Strict):
     number: str
     market: Literal["CA"] = "CA"
     issued: Annotated[str, Field(pattern=r"^\d{4}-\d{2}-\d{2}$")]
-    system: Literal["brakes", "ignition"]
+    system: Literal["brakes", "ignition", "other"]
+    component: str = Field(min_length=1, max_length=60)
     text: str = Field(min_length=1, max_length=4000)
     url: str
     year: int
@@ -171,6 +174,14 @@ class Claim(Strict):
     sourceIds: list[str] = Field(min_length=1)
 
 
+class Note(Strict):
+    """Original general guidance. It never claims to explain this car."""
+
+    title: str
+    causes: list[str] = Field(min_length=1, max_length=6)
+    stop: str
+
+
 class Finding(Strict):
     notes: list[str] = []
     possibleCauses: list[Claim]
@@ -178,6 +189,7 @@ class Finding(Strict):
     mechanicQuestion: str
     componentIds: list[str]
     sources: list[Evidence] = Field(max_length=1)
+    guidance: Note | None = None
     recalls: list[Recall] = Field(default=[], max_length=MOST_RECALLS)
 
     @model_validator(mode="after")
@@ -211,10 +223,15 @@ class RecallBlock(Strict):
     recall: Recall
 
 
+class NoteBlock(Strict):
+    type: Literal["note"] = "note"
+    note: Note
+
+
 class Answer(Strict):
     turnId: UUID
     traceId: UUID = Field(default_factory=uuid4)
     status: Literal["completed", "partial", "needs_input", "unavailable"]
     urgency: Literal["urgent", "unknown"] = "unknown"
-    blocks: list[Text | Source | RecallBlock] = Field(min_length=1)
+    blocks: list[Text | Source | RecallBlock | NoteBlock] = Field(min_length=1)
     taskId: UUID | None = None

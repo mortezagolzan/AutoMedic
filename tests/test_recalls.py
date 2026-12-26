@@ -10,13 +10,14 @@ import pytest
 from pydantic import ValidationError
 
 from ingest.corpus import find_recalls
-from services.common import RECALL_PAGE, RECALL_TOOL, ROOT, Facts, Recall
+from services.common import MOST_RECALLS, RECALL_PAGE, RECALL_TOOL, ROOT, Facts, Recall
 from services.launch import stack
 from services.policy import extract
 from services.storage import build, memory, seed
 from services.vehicles import vin_check
 
 VIN = "KMHD84LF5HU123456"
+ELANTRA = {"2017-193", "2017-055", "2016-174"}
 
 
 @pytest.fixture(scope="module")
@@ -48,8 +49,10 @@ def words(answer):
 
 def test_A07_matching_recall_with_scope_and_external_vin_check(service):
     answer = ask(service, f"Any recalls for my 2017 Hyundai Elantra? VIN {VIN}")
-    (recall,) = recalls(answer)
-    assert recall["number"] == "2017-055"
+    found = {r["number"]: r for r in recalls(answer)}
+    assert set(found) == ELANTRA
+    recall = found["2017-055"]
+    assert recall["component"] == "Brakes"
     assert recall["market"] == "CA"
     assert recall["applicability"] == "model and year only"
     assert recall["url"] == RECALL_PAGE + "2017055"
@@ -57,7 +60,7 @@ def test_A07_matching_recall_with_scope_and_external_vin_check(service):
     text = words(answer)
     assert "model and year only" in text
     assert "cannot tell whether your car is affected or already repaired" in text
-    assert "Others may exist" in text
+    assert "others may exist" in text
     # The VIN reaches no other service, answer or trace.
     assert VIN not in json.dumps(answer) + service["trace"].read_text()
     assert VIN not in extract(f"2017 Elantra {VIN}", Facts()).model_dump_json()
@@ -70,15 +73,16 @@ def test_seed_can_be_loaded_twice_without_duplicates():
         for name in ("corpus", "recalls"):
             db.executescript((ROOT / f"data/{name}.sql").read_text())
         assert [tuple(r) for r in db.execute("SELECT * FROM recall_vehicles")] == before
-        assert [r["number"] for r in find_recalls(db, "Hyundai", "Elantra", 2017)] == [
-            "2017-055"
-        ]
+        found = find_recalls(db, "Hyundai", "Elantra", 2017)
+        assert {r["number"] for r in found} == ELANTRA
 
 
 def test_brake_symptom_shows_recall_without_blaming_it(service):
     answer = ask(service, "My 2017 Elantra brakes squeal")
     assert [r["number"] for r in recalls(answer)] == ["2017-055"]
     assert "does not show what is causing" in words(answer)
+    # Recalls for other parts are counted, not hidden.
+    assert "2 other recalls" in words(answer)
 
 
 def test_one_question_when_the_year_is_missing(service):
@@ -90,16 +94,15 @@ def test_one_question_when_the_year_is_missing(service):
 
 def test_general_recall_question_never_hides_another_system(service):
     answer = ask(service, "2017 Elantra 2.0 L P0302, any recalls?")
-    assert [r["number"] for r in recalls(answer)] == ["2017-055"]
+    assert {r["number"] for r in recalls(answer)} == ELANTRA
     assert any(b["type"] == "source" for b in answer["blocks"])
 
 
 @pytest.mark.parametrize(
     ("text", "expected"),
     [
-        ("Any recalls on a 2010 Honda Civic?", "2010 Honda Civic"),
         ("Recalls for a 2005 Elantra", "from model year 2008"),
-        ("Recalls for a 2020 Elantra", "does not mean there are none"),
+        ("Recalls for a 2008 Tesla Model Y", "does not mean there are none"),
     ],
 )
 def test_no_match_is_never_an_all_clear(service, text, expected):
@@ -130,9 +133,14 @@ def test_bulletin_survives_missing_recall_data(tmp_path):
 
 def test_unofficial_links_are_rejected():
     with closing(memory()) as db:
-        (found,) = find_recalls(db, "Hyundai", "Elantra", 2017)
+        found = next(
+            r
+            for r in find_recalls(db, "Hyundai", "Elantra", 2017)
+            if r["number"] == "2017-055"
+        )
     fields = {k: found[k] for k in ("id", "number", "issued", "system", "text", "url")}
     good = fields | {
+        "component": found["sourceSystem"],
         "year": 2017,
         "make": "Hyundai",
         "model": "Elantra",
@@ -184,7 +192,7 @@ def test_every_listed_recall_can_be_shown():
             "SELECT make,model,year,count(DISTINCT id) FROM recall_vehicles GROUP BY 1,2,3"
         ).fetchall()
     assert len({c[0] for c in cars}) > 50
-    assert max(c[3] for c in cars) <= 5
+    assert max(c[3] for c in cars) <= MOST_RECALLS
 
 
 def test_a_shared_model_name_asks_for_the_make(service):
@@ -212,3 +220,11 @@ def test_unknown_car_is_asked_about_once_then_explained(service):
     again = ask(service, text, "Zorblax")
     assert again["status"] == "partial"
     assert "did not check recalls" in words(again)
+
+
+def test_the_car_with_most_recalls_is_shown_in_full(service):
+    answer = ask(service, "Any recalls for my 2022 Ford Maverick?")
+    with closing(memory()) as db:
+        listed = find_recalls(db, "Ford", "Maverick", 2022)
+    assert len(listed) >= 30
+    assert {r["number"] for r in recalls(answer)} == {r["number"] for r in listed}

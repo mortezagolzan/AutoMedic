@@ -1,6 +1,6 @@
 # AutoMedic
 
-AutoMedic is a Canadian English symptom chat demo. It checks one US manufacturer bulletin for the Hyundai Elantra and Canadian brake and ignition recalls for most passenger makes, then suggests a question to take to a technician.
+AutoMedic is a Canadian English symptom chat demo. It gives general guidance for common car problems, lists Canadian recalls for most passenger makes and checks one US manufacturer bulletin for the Hyundai Elantra, then suggests a question to take to a technician.
 
 **[Open the live demo](https://automedic.onrender.com)**. It runs on a free service that sleeps when idle, so the first visit can take a minute or more to start. Try this message:
 
@@ -10,7 +10,9 @@ Reply **2.0 L** when asked about the engine. The answer should link [Hyundai 20-
 
 The [seed](data/bulletin.json) contains an original summary and a link. It covers certain US 2017 Elantra AD/ADA 2.0 L vehicles with P0300–P0304. A technician must confirm applicability and check for revisions. A code alone cannot establish a failed component or roadworthiness.
 
-Ask **Any recalls for my 2017 Hyundai Elantra?** to see brake and ignition recalls from Transport Canada. A match is for the model and year only, so the answer links to the manufacturer’s own Canadian VIN check where one could be confirmed. AutoMedic never needs a VIN. Other makes work too, such as **2022 Ford F-150 recalls?** When a name could mean two vehicles, the chat asks instead of guessing. [How recalls are imported](ingest/README.md)
+Ask **Any recalls for my 2017 Hyundai Elantra?** to see its recalls from Transport Canada, from model year 2008. A match is for the model and year only, so the answer links to the manufacturer’s own Canadian VIN check where one could be confirmed. AutoMedic never needs a VIN. Other makes work too, such as **2022 Ford F-150 recalls?** When a name could mean two vehicles, the chat asks instead of guessing. [How recalls are imported](ingest/README.md)
+
+Everyday problems such as **My AC blows warm air** get a short [general note](data/notes.json): possible causes, when to stop driving and a question for a technician. The notes are original and labelled as general information, not a diagnosis.
 
 ## How the request travels
 

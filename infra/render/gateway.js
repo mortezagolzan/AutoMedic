@@ -28,7 +28,7 @@ export default {
     )
       return new Response(null, { status: 403 });
     const size = Number(request.headers.get("Content-Length"));
-    if (!size || size > 16384) return new Response(null, { status: 413 });
+    if (!size || size > 131072) return new Response(null, { status: 413 });
     try {
       const { role, operation, params } = await request.json();
       if (
