@@ -140,3 +140,4 @@ export const answer = z.strictObject({
   taskId: id.optional(),
 });
 export type Answer = z.infer<typeof answer>;
+export const draft = z.strictObject({ text: z.string().max(2000) });

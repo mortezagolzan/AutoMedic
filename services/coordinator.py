@@ -7,6 +7,7 @@ import os
 import re
 import secrets
 import time
+from collections.abc import Callable
 from contextlib import asynccontextmanager
 from typing import TypedDict
 from uuid import UUID
@@ -14,7 +15,7 @@ from uuid import UUID
 import httpx
 from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, StreamingResponse
 from langgraph.graph import END, START, StateGraph
 from pydantic import ValidationError
 
@@ -31,6 +32,7 @@ from services.common import (
     Text,
     Turn,
     database,
+    progress,
     trace,
     uid,
 )
@@ -97,6 +99,7 @@ class State(TypedDict, total=False):
     pending: str | None
     facts: Facts
     history: list[Line]
+    emit: Callable | None
     answer: Answer
 
 
@@ -172,9 +175,10 @@ async def diagnose(state: State):
         state["pending"],
         private(turn.text)[:1000],
         state["history"],
+        stream=bool(state.get("emit")),
     )
     try:
-        task = await agent.call(state["owner"], rpc)
+        task = await agent.call(state["owner"], rpc, state.get("emit"))
         if isinstance(task, CompleteTask):
             f = task.artifacts[0].parts[0].data
             if f.written:
@@ -356,33 +360,57 @@ async def chat(request: Request):
                 blocks=[Text(text=EMERGENCY)],
             ).model_dump(exclude_none=True)
         raise HTTPException(409, "Turn in progress")
-    try:
-        history, facts = recall_memory(row["facts"])
-        result = await workflow.ainvoke(
-            {
-                "turn": turn,
-                "owner": owner,
-                "context": row["context"],
-                "pending": row["pending"],
-                "facts": facts,
-                "history": history,
-            }
-        )
-        answer = result["answer"]
-        changed = await store.run(
-            "finish",
-            remember(result["facts"], history, turn, answer),
-            str(answer.taskId) if answer.taskId else None,
-            int(time.time()) + TTL,
-            fingerprint,
-            answer.model_dump_json(),
-            owner,
-            key,
-            revision,
-        )
-        if not changed:
-            raise HTTPException(409, "Session changed")
-        return answer.model_dump(mode="json", exclude_none=True)
-    except Exception:
-        await store.run("release", owner, key, revision)
-        raise
+
+    async def run(emit=None):
+        try:
+            history, facts = recall_memory(row["facts"])
+            result = await workflow.ainvoke(
+                {
+                    "turn": turn,
+                    "owner": owner,
+                    "context": row["context"],
+                    "pending": row["pending"],
+                    "facts": facts,
+                    "history": history,
+                    "emit": emit,
+                }
+            )
+            answer = result["answer"]
+            changed = await store.run(
+                "finish",
+                remember(result["facts"], history, turn, answer),
+                str(answer.taskId) if answer.taskId else None,
+                int(time.time()) + TTL,
+                fingerprint,
+                answer.model_dump_json(),
+                owner,
+                key,
+                revision,
+            )
+            if not changed:
+                raise HTTPException(409, "Session changed")
+            return answer.model_dump(mode="json", exclude_none=True)
+        except Exception:
+            await store.run("release", owner, key, revision)
+            raise
+
+    if "text/event-stream" not in request.headers.get("accept", ""):
+        return await run()
+
+    async def events():
+        """Checked text so far, then the full answer, which replaces it."""
+        async for kind, value in progress(run):
+            if kind == "draft":
+                event, value = "draft", {"text": value}
+            elif kind == "done":
+                event = "answer"
+            else:
+                event, value = "error", {"status": getattr(value, "status_code", 503)}
+            yield f"event: {event}\ndata: {json.dumps(value)}\n\n"
+
+    return StreamingResponse(
+        events(),
+        media_type="text/event-stream",
+        # Ask proxies to pass each part on at once.
+        headers={"X-Accel-Buffering": "no"},
+    )

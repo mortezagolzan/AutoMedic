@@ -1,6 +1,8 @@
 """Shared boundary types and process-local SQLite utilities."""
 
+import asyncio
 import json
+import logging
 import os
 import secrets
 import sqlite3
@@ -48,6 +50,33 @@ def authorized(headers, key):
             headers.get("authorization", "").encode(), f"Bearer {secret}".encode()
         )
     )
+
+
+running = set()
+
+
+async def progress(work):
+    """Run work(emit). Yield ("draft", x) for each emit(x), then "done" or "failed".
+
+    The work finishes even if the reader leaves, so a retry finds the saved answer.
+    """
+    queue = asyncio.Queue()
+
+    async def run():
+        try:
+            result = await work(lambda draft: queue.put_nowait(("draft", draft)))
+            queue.put_nowait(("done", result))
+        except Exception as error:
+            logging.getLogger("uvicorn.error").exception("Stream failed")
+            queue.put_nowait(("failed", error))
+
+    job = asyncio.create_task(run())
+    running.add(job)
+    job.add_done_callback(running.discard)
+    kind = "draft"
+    while kind == "draft":
+        kind, value = await queue.get()
+        yield kind, value
 
 
 def trace(method, status, *, tool=None, evidence=None, resumed=None):

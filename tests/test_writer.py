@@ -4,7 +4,9 @@ import json
 import threading
 from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from uuid import uuid4
 
+import httpx
 import pytest
 
 from services.common import Draft
@@ -14,6 +16,7 @@ from services.writer import (
     LIST,
     MODELS,
     cleaned,
+    parse,
     private,
     problems,
     prompt,
@@ -31,12 +34,19 @@ GOOD = {
 }
 
 
+def labelled(reply, question, recalls, danger):
+    return (
+        f"DANGER: {'yes' if danger else 'no'}\n{reply}\n"
+        f"QUESTION: {question or 'none'}\nRECALLS: {', '.join(recalls) or 'none'}"
+    )
+
+
 class Groq:
     """Answers every request with `plan`, and keeps what it was sent."""
 
     def __init__(self):
-        self.plan = lambda model: (200, GOOD)
         self.seen = []
+        self.reset()
         outer = self
 
         class Handler(BaseHTTPRequestHandler):
@@ -46,15 +56,25 @@ class Groq:
                 outer.seen.append((self.headers["Authorization"], body))
                 status, content = outer.plan(body["model"])
                 if not isinstance(content, str):
-                    content = json.dumps(content)
-                data = json.dumps(
-                    {"choices": [{"message": {"content": content}}]}
-                ).encode()
+                    content = labelled(**content)
                 self.send_response(status)
                 self.send_header("Retry-After", "1")
-                self.send_header("Content-Length", str(len(data)))
+                self.send_header("Content-Type", "text/event-stream")
                 self.end_headers()
-                self.wfile.write(data)
+                if status != 200:
+                    return
+                for i in range(0, len(content), 7):
+                    if outer.pause_at and i > outer.pause_at:
+                        # Finish only once the test has seen the first part.
+                        assert outer.go_on.wait(10)
+                    self.event({"delta": {"content": content[i : i + 7]}})
+                self.event({"delta": {}, "finish_reason": outer.ending})
+                self.wfile.write(b"data: [DONE]\n\n")
+
+            def event(self, choice):
+                data = json.dumps({"choices": [choice]})
+                self.wfile.write(f"data: {data}\n\n".encode())
+                self.wfile.flush()
 
             def log_message(self, *args):
                 pass
@@ -62,6 +82,13 @@ class Groq:
         self.server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
         self.url = f"http://127.0.0.1:{self.server.server_port}/"
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
+
+    def reset(self):
+        self.seen.clear()
+        self.plan = lambda model: (200, GOOD)
+        self.ending = "stop"
+        self.pause_at = 0
+        self.go_on = threading.Event()
 
     def sent(self):
         return json.dumps([body for _, body in self.seen])
@@ -87,8 +114,7 @@ def shared(tmp_path_factory):
 @pytest.fixture
 def chat(shared):
     config, groq, _ = shared
-    groq.seen.clear()
-    groq.plan = lambda model: (200, GOOD)
+    groq.reset()
     return config, groq
 
 
@@ -107,7 +133,7 @@ def test_the_model_writes_the_reply(chat):
     ]
     ((key, body),) = groq.seen
     assert key == "Bearer " + KEY
-    assert body["response_format"]["json_schema"]["strict"] is True
+    assert body["stream"] is True
 
 
 def test_it_remembers_the_conversation_and_the_car(chat):
@@ -156,7 +182,9 @@ def test_a_reply_that_breaks_a_rule_is_never_shown(chat, bad):
     assert any(b["type"] == "note" for b in answer["blocks"])
 
 
-@pytest.mark.parametrize("plan", [(500, GOOD), (200, "not json"), (200, {"reply": 1})])
+@pytest.mark.parametrize(
+    "plan", [(500, GOOD), (200, "not json"), (200, "DANGER: maybe\nHello there.")]
+)
 def test_an_outage_or_bad_output_leaves_the_fixed_answer(chat, plan):
     config, groq = chat
     groq.plan = lambda model: plan
@@ -297,3 +325,81 @@ def test_recall_cards_are_not_repeated_under_later_messages(chat):
     assert recalls(later) == []
     again = ask(config, f"Any recalls for my {car}?", "thanks", "show the recalls")
     assert {r["number"] for r in recalls(again)} == ELANTRA
+
+
+LONG = "Warm air may come from low refrigerant or a compressor that does not engage."
+
+
+def stream(config, *turns, seen=None):
+    """Every event of the last turn. `seen` runs after each one."""
+    with httpx.Client(base_url=config["url"], trust_env=False, timeout=15) as client:
+        token = client.post("/v1/sessions").raise_for_status().json()["token"]
+        for text in turns:
+            events = []
+            with client.stream(
+                "POST",
+                "/v1/chat",
+                headers={
+                    "Authorization": "Bearer " + token,
+                    "Accept": "text/event-stream",
+                },
+                json={"turnId": str(uuid4()), "text": text, "locale": "en-CA"},
+            ) as response:
+                assert response.headers["content-type"].startswith("text/event-stream")
+                for line in response.iter_lines():
+                    if line.startswith("event: "):
+                        name = line.removeprefix("event: ")
+                    elif line.startswith("data: "):
+                        events.append((name, json.loads(line.removeprefix("data: "))))
+                        if seen:
+                            seen(events[-1])
+        return events
+
+
+def test_checked_sentences_arrive_before_the_reply_is_finished(chat):
+    config, groq = chat
+    unsafe = "It is safe to drive."
+    groq.plan = says(
+        reply=f"{LONG} {unsafe} Ask for a pressure test.\n- Check the fan."
+    )
+    # Groq stops inside the second sentence until the first one has arrived here.
+    groq.pause_at = len(LONG) + 20
+    events = stream(config, "My AC blows warm air", seen=lambda e: groq.go_on.set())
+    assert events[0] == ("draft", {"text": LONG})
+    assert [name for name, _ in events].count("answer") == 1
+    assert events[-1][0] == "answer"
+    assert unsafe not in json.dumps(events)
+    shown = [b["text"] for b in events[-1][1]["blocks"]]
+    assert shown[:2] == [f"{LONG} Ask for a pressure test.", "- Check the fan."]
+
+
+def test_a_danger_reply_never_streams_its_own_words(chat):
+    config, groq = chat
+    groq.plan = says(reply=f"{LONG} {LONG}", danger=True)
+    ((name, answer),) = stream(config, "Something odd is happening to my car")
+    assert name == "answer"
+    assert answer["blocks"] == [{"type": "text", "text": EMERGENCY}]
+
+
+def test_a_reply_cut_off_midway_is_replaced_by_the_fixed_answer(chat):
+    config, groq = chat
+    groq.plan = says(reply=f"{LONG} {LONG}")
+    groq.ending = "length"
+    events = stream(config, "My AC blows warm air")
+    assert events[0][0] == "draft"
+    assert events[-1][0] == "answer"
+    assert "model" not in events[-1][1]
+    assert any(b["type"] == "note" for b in events[-1][1]["blocks"])
+
+
+def test_the_labelled_reply_is_read_strictly():
+    draft = parse(labelled("Hi.\n- One.", None, ["2024-001", "2024-002"], False))
+    assert (draft.reply, draft.question) == ("Hi.\n- One.", None)
+    assert draft.recalls == ["2024-001", "2024-002"]
+    assert parse("DANGER: yes\nStop now.").danger is True
+    assert (
+        parse("DANGER: no  \nHi.  \n\nQUESTION: null  \nRECALLS: n/a").question is None
+    )
+    for bad in ("Hi.", "DANGER: maybe\nHi.", ""):
+        with pytest.raises(ValueError, match="layout"):
+            parse(bad)
