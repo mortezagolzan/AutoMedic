@@ -2,7 +2,7 @@
 
 AutoMedic is a Canadian English car help chat. An AI model on Groq writes the replies, and official data supplies the facts. It gives general guidance for common car problems, shows ten car systems in an interactive 3D view, lists Canadian recalls for most passenger makes and checks one US manufacturer bulletin for the Hyundai Elantra, then suggests a question to take to a technician.
 
-**[Open the live demo](https://automedic.onrender.com)**. It runs on a free service that sleeps when idle, so the first visit can take a minute or more to start. Try this message:
+**[Open the live demo](https://mortezagolzan.github.io/AutoMedic/)**. The page is on GitHub Pages and talks to a free Render service that sleeps when idle, so the first reply can take a minute or more. The [Render address](https://automedic.onrender.com) shows the same chat. Try this message:
 
 > I’m parked. My 2017 Hyundai Elantra shakes at idle. Steady light, P0302.
 
