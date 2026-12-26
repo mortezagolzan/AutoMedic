@@ -133,7 +133,9 @@ async def wish(part):
 
 def remember(facts, history, turn, answer, missing=None):
     """Facts and the last few lines, kept only until the session ends or is reset."""
-    said = "\n".join(b.text for b in answer.blocks if isinstance(b, Text))
+    texts = [b.text for b in answer.blocks if isinstance(b, Text)]
+    # The model should see its own words, not the warning the app added.
+    said = "\n".join([t for t in texts if t != EMERGENCY] or texts)
     lines = [*history, Line(driver=True, text=private(turn.text))]
     if said:
         show = [
@@ -169,7 +171,7 @@ def read(state: State):
 
 
 def warning(turn):
-    """In an emergency, show only the reviewed warning."""
+    """The reviewed warning alone, for when the model gave no answer."""
     return Answer(
         turnId=turn.turnId,
         status="completed",
@@ -194,9 +196,8 @@ def safety(turn, answer, by_model):
 def conversation(turn, f):
     """The model's words, then cards that come only from our own data."""
     w = f.written
-    if w.danger:
-        return warning(turn)
-    blocks = []
+    # In an emergency the reviewed warning comes first, whatever the model wrote.
+    blocks = [Text(text=EMERGENCY)] if w.danger else []
     lines = (line.strip() for line in w.reply.replace("*", "").splitlines())
     blocks.extend(Text(text=line) for line in lines if line)
     blocks.extend(RecallBlock(recall=r) for r in f.recalls)
@@ -207,6 +208,7 @@ def conversation(turn, f):
     return Answer(
         turnId=turn.turnId,
         status="completed",
+        urgency="urgent" if w.danger else "unknown",
         model=w.model,
         blocks=blocks,
     )

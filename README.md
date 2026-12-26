@@ -56,7 +56,7 @@ The views use Three.js ([MIT licence](apps/web/public/three-LICENSE.txt)), which
 
 1. **We look up the facts:** the vehicle, the reviewed bulletin, its Canadian recalls if the driver asked about them and a short [background note](data/notes.json).
 2. **[Groq](services/writer.py) writes the reply** from those facts and the last few messages. The reply streams to the page sentence by sentence.
-3. **The model decides first if the message describes danger,** from its meaning and not from set words. If it does, the driver sees a fixed warning with the matching 3D view, and none of the model's own text. A [word list](services/policy.py) decides only when the model gives no answer.
+3. **The model decides first if the message describes danger,** from its meaning and not from set words. If it does, a fixed warning comes first, followed by the model's explanation and the matching 3D view. Sentences that suggest driving on are removed. A [word list](services/policy.py) decides only when the model gives no answer.
 4. **Every sentence is checked before it is shown.** One that brings up recalls nobody asked about, names an unknown recall, denies a listed one, gives a price or link, or says a car is safe to drive is removed. Recall cards and links always come from our own data.
 
 If Groq is down, over its free limit or too little of a reply is left, the chat shows a fixed answer from the same facts. `gpt-oss-120b` is tried first and `gpt-oss-20b` when its limit is reached. The model that wrote a reply is named under “How this was answered”. Groq cannot stream its strict JSON output, so the model writes labelled text that our code reads and checks.
@@ -76,7 +76,7 @@ React + TypeScript → POST /v1/chat → Python coordinator (FastAPI + LangGraph
                                                               Scene registry → 3D part library
 ```
 
-- The coordinator puts safety first in every answer. If the model reports danger, the warning replaces the reply. This judgement has limited testing and requires professional review before wider use.
+- The coordinator puts safety first in every answer. If the model reports danger, the warning comes before everything else. This judgement has limited testing and requires professional review before wider use.
 - The [A2A client](services/a2a.py) validates a pinned Agent Card and calls SendMessage, SendStreamingMessage, GetTask or CancelTask over HTTP. An engine clarification resumes the same task and context. A terminal finding carries source IDs.
 - [Diagnosis](services/diagnosis.py) uses the Python MCP SDK 1.30.0 with revision 2025-11-25. It initializes a session, discovers tools and calls only `search_technical_bulletins` and `check_vehicle_recalls` on the private [Knowledge server](services/knowledge.py) at `/mcp`. A missing binding or rejected source returns an unavailable response.
 - [Visualization](services/visualization.py) turns the part names chosen in the reply into one view, using `get_component_location` on its scene registry. It never sees the driver's words. If it is down, the written answer still arrives. To save memory, the agent and the registry share one process but keep separate credentials.

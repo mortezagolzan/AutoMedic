@@ -87,6 +87,8 @@ function typing(show: (text: string) => void) {
         word && !atOnce.matches && !document.hidden
           ? shown + word
           : text.length;
+      // A safety warning appears at once.
+      if (text.startsWith(emergency)) shown = Math.max(shown, emergency.length);
       show(text.slice(0, shown));
     } else if (last) stop();
   }, 35);
@@ -377,22 +379,22 @@ function Chat() {
                 const { lines, rest } = reply
                   ? split(reply)
                   : { lines: writing?.split("\n") ?? [], rest: [] };
+                const danger = reply
+                  ? reply.urgency === "urgent"
+                  : !!writing?.startsWith(emergency);
                 return (
                   <article key={i}>
                     <p className="driver">{question}</p>
                     {(reply || writing) && (
                       <section aria-busy={!reply}>
-                        {reply?.urgency === "urgent" ? (
+                        {danger && (
                           <div className="urgent">
                             <b>Immediate safety</b>
-                            <Prose lines={lines} />
+                            <Prose lines={lines.slice(0, 1)} />
                           </div>
-                        ) : (
-                          <>
-                            <span className="hidden">AutoMedic says:</span>
-                            <Prose lines={lines} />
-                          </>
                         )}
+                        <span className="hidden">AutoMedic says:</span>
+                        <Prose lines={danger ? lines.slice(1) : lines} />
                         {rest.map((b, j) =>
                           b.type === "source" ? (
                             <a

@@ -249,6 +249,38 @@ def test_the_model_decides_what_is_dangerous(fresh):
     assert answer["model"] == "gpt-oss-120b"
 
 
+CAUSE = "Brake fluid is probably leaking out, so nothing pushes back against the pedal."
+
+
+def test_an_emergency_explains_the_problem_after_the_warning(fresh):
+    config, groq = fresh
+    unsafe = "You can drive slowly to a shop."
+    groq.plan = says(danger=True, reply=f"{CAUSE} {unsafe}", show=["brake_pedal"])
+    answer = ask(config, SINKING, "what now?")
+    assert texts(answer) == [EMERGENCY, CAUSE]
+    assert [b["type"] for b in answer["blocks"]] == [
+        "text",
+        "text",
+        "scene",
+        "question",
+    ]
+    assert answer["urgency"] == "urgent"
+    # The model sees what it said itself, without the warning.
+    earlier = [m["content"] for m in groq.seen[-1][1]["messages"]]
+    (said,) = [m for m in earlier if m.startswith("DANGER: yes\nSHOW: brake_pedal")]
+    assert CAUSE in said and EMERGENCY not in said
+
+
+def test_the_warning_streams_before_the_explanation(fresh):
+    config, groq = fresh
+    groq.plan = says(danger=True, reply=f"{CAUSE} Look for puddles while parked.")
+    events = stream(config, SINKING)
+    drafts = [data["text"] for name, data in events if name == "draft"]
+    assert drafts[0] == EMERGENCY
+    assert all(d.startswith(EMERGENCY) for d in drafts)
+    assert CAUSE in drafts[-1]
+
+
 def test_an_emergency_shows_the_warning_then_the_view(fresh):
     config, groq = fresh
     groq.plan = says(danger=True, reply="", show=["brake_pedal", "brake_line"])
@@ -496,14 +528,6 @@ def test_checked_sentences_arrive_before_the_reply_is_finished(chat):
     assert unsafe not in json.dumps(events)
     shown = [b["text"] for b in events[-1][1]["blocks"]]
     assert shown[:2] == [f"{LONG} Ask for a pressure test.", "- Check the fan."]
-
-
-def test_a_danger_reply_never_streams_its_own_words(chat):
-    config, groq = chat
-    groq.plan = says(reply=f"{LONG} {LONG}", danger=True)
-    ((name, answer),) = stream(config, "Something odd is happening to my car")
-    assert name == "answer"
-    assert answer["blocks"] == [{"type": "text", "text": EMERGENCY}]
 
 
 def test_a_reply_cut_off_midway_is_replaced_by_the_fixed_answer(chat):

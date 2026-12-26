@@ -13,6 +13,7 @@ import time
 import httpx
 
 from services.common import SCENES, TLS, Draft, Written, trace
+from services.policy import EMERGENCY
 
 URL = "https://api.groq.com/openai/v1/chat/completions"
 # Each model has its own free daily limit. The reply names the one that wrote it.
@@ -63,8 +64,11 @@ Safety
 means, not the exact words or spelling. Say yes if driving this car now could hurt someone: brakes \
 failing, steering lost, fire, smoke, strong fuel smell, a flashing engine light or severe \
 overheating. A brake pedal that sinks, feels soft or suddenly goes further down than before is \
-failing brakes, even if the car is parked now. With yes, the app shows a fixed warning to stop \
-driving in place of your reply, with the 3D view from SHOW below it, so still choose one.
+failing brakes, even if the car is parked now. With yes, the app puts a fixed warning to \
+stop driving above your reply, so do not repeat it. Your reply still answers the driver: what is \
+probably wrong and how that causes what they notice, what they can look at while parked, and what \
+to tell the mechanic or tow driver. Never suggest driving any further, not even slowly or to a \
+shop, and no tricks to keep going.
 - Say no for wear and noises that only need a check soon, for general questions, and for a danger \
 that is over or was already answered with the warning, unless it is getting worse. Then help.
 - Never say a car is safe or fine to drive. Never tell anyone to test a fault by driving, open a \
@@ -126,7 +130,15 @@ ALARM = re.compile(r"\s*DANGER:[ \t]*yes\b", re.IGNORECASE)
 MISSING = re.compile(
     r"^[ \t]*MISSING:[ \t]*([^\n]*)(?:\n|\Z)", re.IGNORECASE | re.MULTILINE
 )
-UNFINISHED = re.compile(r"\s*DANGER:[ \t]*no\b[ \t.]*\n(.*)", re.IGNORECASE | re.DOTALL)
+# With a danger verdict, a sentence like these is never shown.
+URGING = re.compile(
+    r"\b(?:keep|continue) (?:going|driving)\b|\bpump(?:ing)? (?:it|the|your)\b"
+    r"|\bdriv(?:e|ing) (?:it |the car |your car )?(?:to|home|slowly|carefully|gently)\b",
+    re.IGNORECASE,
+)
+UNFINISHED = re.compile(
+    r"\s*DANGER:[ \t]*(yes|no)\b[ \t.]*\n(.*)", re.IGNORECASE | re.DOTALL
+)
 LABEL = re.compile(r"\n\s*(?:QUESTION|RECALLS|SHOW|MISSING):", re.IGNORECASE)
 EMPTY = ("", "none", "null", "n/a")
 SHORTEST = 60
@@ -233,6 +245,8 @@ def problems(draft, data):
     )
     if FORBIDDEN.search(text) or calls_it_safe:
         return "wording"
+    if data.get("danger") and URGING.search(text):
+        return "driving in danger"
     if data.get("recallsAsked") is False and re.search(r"\brecalls?\b", text, re.I):
         return "recalls were not asked for"
     if not {*re.findall(r"\b(?:19|20)\d\d-\d{3}\b", text), *draft.recalls} <= numbers:
@@ -313,17 +327,14 @@ def absent(content):
     )
 
 
-def alarm(content, model, ended=True):
-    """The danger verdict, as soon as the view to show with it is known too."""
+def alarm(content, model):
+    """The danger verdict alone, for when the rest of the reply cannot be used."""
     content = content.replace("*", "")
     if not ALARM.match(content):
-        return None
-    if not ended and not re.search(r"^[ \t]*SHOW:[^\n]*\n", content, re.I | re.M):
         return None
     trace("groq", "danger")
     return Written(
         danger=True,
-        # The app words the warning.
         reply="",
         question=None,
         recalls=[],
@@ -355,20 +366,21 @@ def parse(content):
 
 
 def so_far(content, data, said):
-    """The finished, checked sentences of an unfinished reply. Empty if it reports danger."""
+    """The finished, checked sentences of an unfinished reply, after the warning if any."""
     content = MISSING.sub("", SHOW.sub("", content.replace("*", "")))
     found = UNFINISHED.match(content)
     if not found:
         return ""
-    body = found[1]
+    danger, body = found[1].lower() == "yes", found[2]
     if label := LABEL.search(body):
         body = body[: label.start()]
     else:
         # The last sentence may still change, so it waits.
         ends = [m.end() for m in re.finditer(r"[.!?](?=\s)|\n", body)]
         body = body[: ends[-1]] if ends else ""
-    text = kept(tidy(body, said), data)
-    return text if len(text) >= SHORTEST else ""
+    text = kept(tidy(body, said), data | {"danger": danger})
+    text = text if len(text) >= SHORTEST else ""
+    return f"{EMERGENCY}\n{text}".strip() if danger else text
 
 
 def prompt(text, history, data):
@@ -447,13 +459,9 @@ async def write(text, history, data, emit=None):
             try:
                 async with asyncio.timeout(12):
                     async for content in generate(client, model, messages):
-                        if danger := alarm(content, model, ended=False):
-                            return danger
                         if emit and (ready := so_far(content, data, said)) != shown:
                             shown = ready
                             emit(ready)
-                if danger := alarm(content, model):
-                    return danger
                 draft = parse(content)
             except httpx.HTTPStatusError as error:
                 if error.response.status_code != 429:
@@ -477,10 +485,13 @@ async def write(text, history, data, emit=None):
             if re.search(r"\?(?=\s|$)", draft.reply) and not engine:
                 # The reply already asks something. One question is enough.
                 draft.question = None
-            reason = problems(draft, data)
+            rules = data | {"danger": draft.danger}
+            reason = problems(draft, rules)
             if reason:
-                draft = cleaned(draft, data)
+                draft = cleaned(draft, rules)
                 if draft is None:
+                    if danger := alarm(content, model):
+                        return danger
                     trace("groq", "rejected: " + reason)
                     return None
             trace("groq", "trimmed: " + reason if reason else "written")

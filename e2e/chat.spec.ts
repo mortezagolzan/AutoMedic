@@ -399,7 +399,7 @@ test("Dark by default, and a switch to light is remembered", async ({
   expect(errors).toEqual([]);
 });
 
-test("An emergency shows the warning first and the view below it", async ({
+test("An emergency shows the warning, then the explanation and the view", async ({
   page,
 }) => {
   const { assembly, name, text } = registry.brake_pedal;
@@ -414,6 +414,7 @@ test("An emergency shows the warning first and the view below it", async ({
         urgency: "urgent",
         blocks: [
           { type: "text", text: "Avoid further driving." },
+          { type: "text", text: "Fluid is probably leaking out." },
           {
             type: "scene",
             scene: {
@@ -437,6 +438,8 @@ test("An emergency shows the warning first and the view below it", async ({
   await input.press("Enter");
   await expect(page.locator(".urgent")).toContainText("Immediate safety");
   await expect(page.locator(".urgent")).toContainText("Avoid further driving");
+  await expect(page.locator(".urgent")).not.toContainText("leaking");
+  await expect(page.getByText("Fluid is probably leaking out.")).toBeVisible();
   await expect(page.locator(".urgent .scene")).toHaveCount(0);
   await expect(page.locator(".scene canvas")).toBeVisible({ timeout: 30_000 });
 });
