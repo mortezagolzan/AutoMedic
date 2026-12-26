@@ -117,6 +117,66 @@ export const scene = z
     );
   });
 export type Scene = z.infer<typeof scene>;
+const stores = {
+  RockAuto: "https://www.rockauto.com/en/catalog/",
+  PartSource: "https://www.partsource.ca/search?q=",
+  "Amazon.ca": "https://www.amazon.ca/s?k=",
+};
+const partName = z.string().regex(/^[a-z][a-z0-9 -]{1,39}$/);
+// Only offers that can be compared reach the page. All of them are made up.
+export const offer = z.strictObject({
+  seller: z.string().regex(/^Demo Store [A-Z]$/),
+  sku: z.string().regex(/^DEMO-\d{2}[A-Z]$/),
+  grade: z.enum(["Economy", "Standard", "Premium"]),
+  unit: z.string().max(40),
+  currency: z.literal("CAD"),
+  priceCents: z.number().int().positive(),
+  // Missing when nobody knows it.
+  shippingCents: z.number().int().min(0).optional(),
+  condition: z.literal("new"),
+  stock: z.literal("in"),
+  fit: z.literal("verified"),
+  demo: z.literal(true),
+});
+export const quotes = z.strictObject({
+  car: z.string().max(130).optional(),
+  quotes: z
+    .array(
+      z
+        .strictObject({
+          part: partName,
+          unit: z.string().max(40).optional(),
+          offers: z.array(offer).max(10),
+          links: z
+            .array(
+              z
+                .strictObject({
+                  store: z.enum(
+                    Object.keys(stores) as [
+                      keyof typeof stores,
+                      ...(keyof typeof stores)[],
+                    ],
+                  ),
+                  url: z.string().max(300),
+                })
+                .refine((l) => l.url.startsWith(stores[l.store])),
+            )
+            .min(1)
+            .max(3),
+        })
+        .refine((q) =>
+          q.offers.every(
+            (o, i) =>
+              o.unit === q.unit &&
+              (!i || q.offers[i - 1].priceCents <= o.priceCents),
+          ),
+        ),
+    )
+    .min(1)
+    .max(3),
+  demo: z.literal(true),
+});
+export type Quotes = z.infer<typeof quotes>;
 export const step = z.strictObject({
   name: z.string().max(60),
   ms: z.number().int().min(0),
@@ -132,6 +192,7 @@ export const finding = z
         danger: z.boolean(),
         show: z.array(component).max(4).default([]),
         missing: z.string().max(40).nullish(),
+        prices: z.array(partName).max(3).default([]),
         model: z.string(),
       })
       .optional(),
@@ -147,6 +208,7 @@ export const finding = z
     unknowns: z.array(z.string()),
     mechanicQuestion: z.string(),
     componentIds: z.array(z.string()),
+    prices: z.array(partName).max(3).default([]),
     steps: z.array(step).default([]),
     sources: z.array(evidence).max(1),
   })
@@ -169,6 +231,7 @@ export const block = z.discriminatedUnion("type", [
   z.strictObject({ type: z.literal("recall"), recall }),
   z.strictObject({ type: z.literal("note"), note }),
   z.strictObject({ type: z.literal("scene"), scene }),
+  z.strictObject({ type: z.literal("offers"), offers: quotes }),
 ]);
 export const answer = z.strictObject({
   turnId: id,

@@ -44,6 +44,6 @@ def test_a_view_waits_for_the_agent_only_while_it_starts(monkeypatch, warmup, tr
         "parts": ["muffler"],
         "answer": answer,
     }
-    result = asyncio.run(c.visualize(state))["answer"]
+    result = c.compose(state | asyncio.run(c.visualize(state)))["answer"]
     assert len(calls) == tries
     assert [b.type for b in result.blocks] == ["text", "scene"][: 2 if warmup else 1]

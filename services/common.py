@@ -24,12 +24,17 @@ REVISION = "2025-11-25"
 SKILL = "assess-bulletin"
 SCENE_TOOL = "get_component_location"
 SHOW_SKILL = "show-component"
+OFFER_TOOL = "find_part_offers"
+PARTS_SKILL = "compare-parts"
 SCENES = {
     part: {"focus": part, **view}
     for part, view in json.loads(
         (ROOT / "visualization/component-registry.json").read_text()
     ).items()
 }
+# Made-up shops and prices, for the demo only.
+CATALOGUE = {p["name"]: p for p in json.loads((ROOT / "data/parts.json").read_text())}
+MOST_PARTS = 3
 SEED = json.loads((ROOT / "data/bulletin.json").read_text())
 NOTES = {n["id"]: n for n in json.loads((ROOT / "data/notes.json").read_text())}
 MOST_RECALLS = 40
@@ -247,6 +252,83 @@ class Scene(Strict):
         return self
 
 
+PartName = Annotated[str, Field(pattern=r"^[a-z][a-z0-9 -]{1,39}$")]
+
+
+class Offer(Strict):
+    """One made-up offer. Money is whole cents. None means nobody knows."""
+
+    seller: Annotated[str, Field(pattern=r"^Demo Store [A-Z]$")]
+    sku: Annotated[str, Field(pattern=r"^DEMO-\d{2}[A-Z]$")]
+    grade: Literal["Economy", "Standard", "Premium"]
+    unit: Annotated[str, Field(max_length=40)]
+    currency: Literal["CAD"] = "CAD"
+    priceCents: Annotated[int, Field(strict=True, gt=0)]
+    shippingCents: Annotated[int, Field(strict=True, ge=0)] | None = None
+    condition: Literal["new", "used"]
+    stock: Literal["in", "out", "unknown"]
+    fit: Literal["verified", "uncertain", "incompatible"]
+    demo: Literal[True] = True
+
+
+class Listing(Strict):
+    """What the catalogue holds for one part. Without a unit, it does not list the part."""
+
+    part: PartName
+    unit: str | None = None
+    offers: list[Offer] = Field(default=[], max_length=10)
+
+
+STORES = {
+    "RockAuto": "https://www.rockauto.com/en/catalog/",
+    "PartSource": "https://www.partsource.ca/search?q=",
+    "Amazon.ca": "https://www.amazon.ca/s?k=",
+}
+
+
+class StoreLink(Strict):
+    """A search page at a real store. We never read a price from it."""
+
+    store: Literal[tuple(STORES)]
+    url: Annotated[str, Field(max_length=300)]
+
+    @model_validator(mode="after")
+    def known_store(self):
+        if not self.url.startswith(STORES[self.store]):
+            raise ValueError("Unexpected store link")
+        return self
+
+
+class Quote(Listing):
+    """Offers that can be compared, cheapest first."""
+
+    links: list[StoreLink] = Field(min_length=1, max_length=len(STORES))
+
+    @model_validator(mode="after")
+    def comparable(self):
+        if any(not usable(o, self.unit) for o in self.offers) or self.offers != sorted(
+            self.offers, key=lambda o: o.priceCents
+        ):
+            raise ValueError("Offers cannot be compared")
+        return self
+
+
+def usable(offer, unit):
+    return (offer.condition, offer.stock, offer.fit, offer.unit) == (
+        "new",
+        "in",
+        "verified",
+        unit,
+    )
+
+
+class Quotes(Strict):
+    # As much of the car as the driver gave, such as "2017 Hyundai Elantra".
+    car: Annotated[str, Field(max_length=130)] | None = None
+    quotes: list[Quote] = Field(min_length=1, max_length=MOST_PARTS)
+    demo: Literal[True] = True
+
+
 class Step(Strict):
     """One stage of an answer, with nothing the driver wrote."""
 
@@ -269,6 +351,10 @@ class Line(Strict):
     show: list[Component] = Field(default=[], max_length=4)
     # The part this message said it cannot show yet.
     missing: str | None = Field(default=None, max_length=40)
+    # The parts this message gave prices for, or would have if the car were known.
+    prices: list[PartName] = Field(default=[], max_length=MOST_PARTS)
+    # Set when the prices wait for the driver to name the car.
+    waiting: bool = False
 
 
 class Draft(Strict):
@@ -280,6 +366,8 @@ class Draft(Strict):
     show: list[Component] = Field(default=[], max_length=4)
     # A short name for a view the library does not have yet.
     missing: Annotated[str, Field(pattern=r"^[a-z][a-z -]{1,39}$")] | None = None
+    # Parts the driver wants to buy or know the price of.
+    prices: list[PartName] = Field(default=[], max_length=MOST_PARTS)
 
 
 class Written(Draft):
@@ -291,6 +379,11 @@ class SceneResult(Strict):
     steps: list[Step] = []
 
 
+class PartsResult(Strict):
+    offers: Quotes
+    steps: list[Step] = []
+
+
 class Finding(Strict):
     steps: list[Step] = []
     written: Written | None = None
@@ -299,6 +392,7 @@ class Finding(Strict):
     unknowns: list[str]
     mechanicQuestion: str
     componentIds: list[str]
+    prices: list[PartName] = Field(default=[], max_length=MOST_PARTS)
     sources: list[Evidence] = Field(max_length=1)
     guidance: Note | None = None
     recalls: list[Recall] = Field(default=[], max_length=MOST_RECALLS)
@@ -344,6 +438,11 @@ class SceneBlock(Strict):
     scene: Scene
 
 
+class OffersBlock(Strict):
+    type: Literal["offers"] = "offers"
+    offers: Quotes
+
+
 class Answer(Strict):
     turnId: UUID
     traceId: UUID = Field(default_factory=uuid4)
@@ -351,8 +450,8 @@ class Answer(Strict):
     urgency: Literal["urgent", "unknown"] = "unknown"
     # Set when an AI model wrote the text.
     model: str | None = None
-    blocks: list[Text | Source | RecallBlock | NoteBlock | SceneBlock] = Field(
-        min_length=1
+    blocks: list[Text | Source | RecallBlock | NoteBlock | SceneBlock | OffersBlock] = (
+        Field(min_length=1)
     )
     taskId: UUID | None = None
     # How the answer was made, for the activity panel.

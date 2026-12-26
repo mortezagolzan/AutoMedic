@@ -443,3 +443,44 @@ test("An emergency shows the warning, then the explanation and the view", async 
   await expect(page.locator(".urgent .scene")).toHaveCount(0);
   await expect(page.locator(".scene canvas")).toBeVisible({ timeout: 30_000 });
 });
+
+test("Prices come in a table marked as a demo, with real store links", async ({
+  page,
+}, info) => {
+  await page.goto("./");
+  await page.getByRole("button", { name: /How much are brake pads/ }).click();
+  await page.getByRole("textbox", { name: "Message" }).press("Enter");
+  const card = page.getByRole("region", { name: "Part prices" });
+  await expect(card.getByText("Demo prices, not real offers")).toBeVisible();
+  const rows = card.getByRole("table").getByRole("row");
+  await expect(rows.first()).toContainText("Price (CAD)");
+  const prices = await rows.getByRole("cell").filter({ hasText: "$" }).all();
+  expect(prices.length).toBeGreaterThan(2);
+  const money = await card
+    .locator("tbody td:nth-child(3)")
+    .evaluateAll((cells) => cells.map((c) => Number(c.textContent!.slice(1))));
+  expect(money).toEqual([...money].sort((a, b) => a - b));
+  await expect(card.getByText("Unknown").first()).toBeVisible();
+  for (const [name, url] of [
+    [
+      "RockAuto",
+      /^https:\/\/www\.rockauto\.com\/en\/catalog\/hyundai,2017,elantra$/,
+    ],
+    ["PartSource", /^https:\/\/www\.partsource\.ca\/search\?q=2017/],
+    ["Amazon.ca", /^https:\/\/www\.amazon\.ca\/s\?k=2017/],
+  ] as const) {
+    const link = card.getByRole("link", { name });
+    await expect(link).toHaveAttribute("href", url);
+    await expect(link).toHaveAttribute("rel", "noreferrer");
+  }
+  // The table fits a phone without scrolling sideways.
+  expect(
+    await card.evaluate(
+      (e) =>
+        e.scrollWidth <= e.clientWidth &&
+        document.documentElement.scrollWidth <= innerWidth,
+    ),
+  ).toBe(true);
+  await card.scrollIntoViewIfNeeded();
+  await page.screenshot({ path: `review/prices-${info.project.name}.png` });
+});

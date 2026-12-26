@@ -14,6 +14,8 @@ from pydantic import Field, TypeAdapter
 
 from services.common import (
     HISTORY,
+    MOST_PARTS,
+    PARTS_SKILL,
     SHOW_SKILL,
     SKILL,
     TLS,
@@ -21,6 +23,9 @@ from services.common import (
     Facts,
     Finding,
     Line,
+    Name,
+    PartName,
+    PartsResult,
     SceneResult,
     Strict,
     uid,
@@ -29,9 +34,10 @@ from services.common import (
 DISCOVERY = "/.well-known/agent-card.json"
 URL = os.environ.get("DIAGNOSIS_URL", "http://127.0.0.1:8791")
 SHOW_URL = os.environ.get("VISUALIZATION_URL", "http://127.0.0.1:8793")
+PARTS_URL = os.environ.get("PARTS_URL", "http://127.0.0.1:8794")
 CARD = {
     "name": "Diagnosis",
-    "version": "1.5.0",
+    "version": "1.6.0",
     "description": "Check conditional bulletin evidence and model-level recalls",
     "supportedInterfaces": [
         {"url": URL + "/a2a", "protocolBinding": "JSONRPC", "protocolVersion": "1.0"}
@@ -75,6 +81,31 @@ SHOW_CARD = {
 }
 
 
+PARTS_CARD = {
+    "name": "Parts",
+    "version": "1.0.0",
+    "description": "Compare made-up demo offers for car parts and link to real stores",
+    "supportedInterfaces": [
+        {
+            "url": PARTS_URL + "/a2a",
+            "protocolBinding": "JSONRPC",
+            "protocolVersion": "1.0",
+        }
+    ],
+    "capabilities": {"streaming": False, "pushNotifications": False},
+    "defaultInputModes": ["application/json"],
+    "defaultOutputModes": ["application/json"],
+    "skills": [
+        {
+            "id": PARTS_SKILL,
+            "name": "Compare part offers",
+            "description": "Sort comparable demo offers by price",
+            "tags": ["parts", "prices", "demo"],
+        }
+    ],
+}
+
+
 class Data(Strict):
     skill: Literal["assess-bulletin"] = SKILL
     facts: Facts
@@ -108,6 +139,22 @@ class ShowMessage(Message):
     parts: tuple[ShowPart]
 
 
+class PartsData(Strict):
+    skill: Literal["compare-parts"] = PARTS_SKILL
+    parts: list[PartName] = Field(min_length=1, max_length=MOST_PARTS)
+    year: Annotated[int, Field(strict=True, ge=1900, le=2099)] | None = None
+    make: Name | None = None
+    model: Name | None = None
+
+
+class PartsPart(Strict):
+    data: PartsData
+
+
+class PartsMessage(Message):
+    parts: tuple[PartsPart]
+
+
 class Config(Strict):
     returnImmediately: Literal[False]
     acceptedOutputModes: tuple[Literal["application/json"]]
@@ -120,6 +167,10 @@ class Params(Strict):
 
 class ShowParams(Params):
     message: ShowMessage
+
+
+class PartsParams(Params):
+    message: PartsMessage
 
 
 class Reference(Strict):
@@ -139,6 +190,11 @@ class Send(RPC):
 class Show(RPC):
     method: Literal["SendMessage"]
     params: ShowParams
+
+
+class Compare(RPC):
+    method: Literal["SendMessage"]
+    params: PartsParams
 
 
 class Control(RPC):
@@ -162,7 +218,7 @@ class Notice(Strict):
 
 
 class ResultPart(Strict):
-    data: Finding | SceneResult
+    data: Finding | SceneResult | PartsResult
 
 
 class Artifact(Strict):
@@ -218,8 +274,8 @@ class Envelope(RPC):
     result: TaskResult | UpdateResult | CompleteTask | OtherTask
 
 
-def send_message(turn, context, facts, pending=None, text="", history=(), stream=False):
-    return Send.model_validate(
+def message(kind, turn, context, data, pending=None, stream=False):
+    return kind.model_validate(
         {
             "jsonrpc": "2.0",
             "id": uid(),
@@ -234,50 +290,26 @@ def send_message(turn, context, facts, pending=None, text="", history=(), stream
                     "messageId": turn,
                     "contextId": context,
                     "taskId": pending,
-                    "parts": [
-                        {
-                            "data": {
-                                "skill": SKILL,
-                                "facts": facts,
-                                "text": text,
-                                "history": list(history),
-                            }
-                        }
-                    ],
+                    "parts": [{"data": data}],
                 },
             },
         }
     )
+
+
+def send_message(turn, context, facts, pending=None, text="", history=(), stream=False):
+    data = {"facts": facts, "text": text, "history": list(history)}
+    return message(Send, turn, context, data, pending, stream)
 
 
 def show_message(turn, context, component, highlight=()):
-    return Show.model_validate(
-        {
-            "jsonrpc": "2.0",
-            "id": uid(),
-            "method": "SendMessage",
-            "params": {
-                "configuration": {
-                    "returnImmediately": False,
-                    "acceptedOutputModes": ["application/json"],
-                },
-                "message": {
-                    "role": "ROLE_USER",
-                    "messageId": turn,
-                    "contextId": context,
-                    "parts": [
-                        {
-                            "data": {
-                                "skill": SHOW_SKILL,
-                                "component": component,
-                                "highlight": list(highlight),
-                            }
-                        }
-                    ],
-                },
-            },
-        }
-    )
+    data = {"component": component, "highlight": list(highlight)}
+    return message(Show, turn, context, data)
+
+
+def parts_message(turn, context, parts, facts):
+    car = {k: getattr(facts, k) for k in ("year", "make", "model")}
+    return message(Compare, turn, context, {"parts": parts, **car})
 
 
 class AgentClient:
@@ -287,7 +319,7 @@ class AgentClient:
         self.url, self.key, self.card, self.seconds = url, key, card, seconds
         self.revision = None
 
-    async def call(self, owner, request: Send | Show | Control, emit=None):
+    async def call(self, owner, request: Send | Show | Compare | Control, emit=None):
         """Return the task. `emit` receives the text of each update of a stream."""
         headers = {
             "authorization": "Bearer " + os.environ[self.key],
@@ -360,3 +392,8 @@ class DiagnosisClient(AgentClient):
 class VisualizationClient(AgentClient):
     def __init__(self):
         super().__init__(SHOW_URL, "VISUALIZATION_KEY", SHOW_CARD, 5)
+
+
+class PartsClient(AgentClient):
+    def __init__(self):
+        super().__init__(PARTS_URL, "PARTS_KEY", PARTS_CARD, 6)

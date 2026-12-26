@@ -12,7 +12,7 @@ The [seed](data/bulletin.json) contains an original summary and a link. It cover
 
 Ask **Any recalls for my 2017 Hyundai Elantra?** to see its recalls from Transport Canada, from model year 2008. A match is for the model and year only, so the answer links to the manufacturer’s own Canadian VIN check where one could be confirmed. AutoMedic never needs a VIN. Other makes work too, such as **2022 Ford F-150 recalls?** When a name could mean two vehicles, the chat asks instead of guessing. [How recalls are imported](ingest/README.md)
 
-Say **I hear a grinding noise when I brake** or ask **What is a caliper?** to open a 3D view in the chat.
+Say **I hear a grinding noise when I brake** or ask **What is a caliper?** to open a 3D view in the chat. Ask **How much are brake pads for a 2017 Elantra?** to compare demo prices.
 
 ## The 3D view
 
@@ -52,6 +52,16 @@ To add a part, add it to the registry and to its assembly's `parts`. The AI, bot
 
 The views use Three.js ([MIT licence](apps/web/public/three-LICENSE.txt)), which loads only when a view opens. Without WebGL the page shows a description, and with reduced motion the view starts still.
 
+## Part prices
+
+**Every shop, price and stock level is made up for this demo.** They are the same for every car, and the page says so above each table. The links under the table are real: they open the driver's car or a search at RockAuto, PartSource and Amazon.ca. AutoMedic reads nothing from those stores and does not check fit.
+
+1. The AI works out which parts the driver means, up to three. If the car's make, model or year is missing, the chat asks once.
+2. The [Parts agent](services/parts.py) gets the offers from its [demo catalogue](data/parts.json). It keeps only new, in-stock parts that fit and come in the same amount, then sorts them by price.
+3. Our code builds the table and the links. The AI never sees the prices, and a sentence in which it states an amount is removed.
+
+Unknown shipping is shown as unknown, and there is no installed total. A part that is not in the catalogue gets store links only. When a message describes danger, no prices are shown.
+
 ## How replies are written
 
 1. **We look up the facts:** the vehicle, the reviewed bulletin, its Canadian recalls if the driver asked about them and a short [background note](data/notes.json).
@@ -71,20 +81,23 @@ React + TypeScript → POST /v1/chat → Python coordinator (FastAPI + LangGraph
                                         │                         ↓ Streamable HTTP MCP
                                         │                     Knowledge service → bulletins and recalls
                                         │                         (Cloudflare D1 or SQLite FTS5)
-                                        └─ A2A 1.0 JSON-RPC → Visualization agent
+                                        ├─ A2A 1.0 JSON-RPC → Visualization agent
+                                        │                         ↓ Streamable HTTP MCP
+                                        │                     Scene registry → 3D part library
+                                        └─ A2A 1.0 JSON-RPC → Parts agent
                                                                   ↓ Streamable HTTP MCP
-                                                              Scene registry → 3D part library
+                                                              Demo catalogue → made-up offers
 ```
 
 - The coordinator puts safety first in every answer. If the model reports danger, the warning comes before everything else. This judgement has limited testing and requires professional review before wider use.
 - The [A2A client](services/a2a.py) validates a pinned Agent Card and calls SendMessage, SendStreamingMessage, GetTask or CancelTask over HTTP. An engine clarification resumes the same task and context. A terminal finding carries source IDs.
 - [Diagnosis](services/diagnosis.py) uses the Python MCP SDK 1.30.0 with revision 2025-11-25. It initializes a session, discovers tools and calls only `search_technical_bulletins` and `check_vehicle_recalls` on the private [Knowledge server](services/knowledge.py) at `/mcp`. A missing binding or rejected source returns an unavailable response.
-- [Visualization](services/visualization.py) turns the part names chosen in the reply into one view, using `get_component_location` on its scene registry. It never sees the driver's words. If it is down, the written answer still arrives. To save memory, the agent and the registry share one process but keep separate credentials.
+- [Visualization](services/visualization.py) turns the part names chosen in the reply into one view, using `get_component_location` on its scene registry. It never sees the driver's words. [Parts](services/parts.py) works the same way with `find_part_offers`. Both run at the same time, and if one is down the rest of the answer still arrives. To save memory, each agent shares [one process](services/helper.py) with its registry but keeps separate credentials.
 - **How this was answered** under each reply lists the agents and tools that ran, their result and time. It never repeats what the driver wrote.
-- Four Python services talk over loopback. Each pair uses its own credential. The browser holds the session bearer in memory, so reloading the page starts a new chat.
+- Five Python services talk over loopback. Each pair uses its own credential. The browser holds the session bearer in memory, so reloading the page starts a new chat.
 - Sessions and tasks expire after 30 minutes without a completed turn. On Render they live in Cloudflare D1, so a chat continues after the service restarts, and **Reset chat** deletes them. Elsewhere they live in memory and a restart clears them.
-- The [Render deployment](infra/render/README.md) serves the React build and all four services from one container. Only the coordinator is public. A small Cloudflare Worker accepts a fixed list of database operations, so Render holds no Cloudflare account token.
-- Parts pricing, bookings and external outreach are not included yet.
+- The [Render deployment](infra/render/README.md) serves the React build and all five services from one container. Only the coordinator is public. A small Cloudflare Worker accepts a fixed list of database operations, so Render holds no Cloudflare account token.
+- Real prices, bookings and external outreach are not included yet.
 
 ## Review in GitHub Actions
 
@@ -101,10 +114,12 @@ Download **m1-review** within three days for two screenshots and redacted traces
 | A05  | Missing Knowledge binding, no fabricated answer                 |
 | A06  | Deny cross-session task access through both APIs                |
 | A07  | Repeatable recall import, model-level scope, external VIN check |
+| A11  | One helper fails, the rest of the answer still arrives          |
 | A12  | Caliper view, caliper stays still while wheel and disc turn     |
 | A13  | Spark plug view under the coil, generic parts only              |
+| A14  | Comparable offers ranked by price, unknown shipping stays so    |
 
-[Case definitions](tests/cases.json) · [Executable tests](tests/test_acceptance.py) · [3D view tests](tests/test_visualization.py) · [Browser scenarios](e2e)
+[Case definitions](tests/cases.json) · [Executable tests](tests/test_acceptance.py) · [3D view tests](tests/test_visualization.py) · [Price tests](tests/test_parts.py) · [Browser scenarios](e2e)
 
 ## Optional local demo
 
@@ -117,7 +132,7 @@ npm ci
 npm start
 ```
 
-Open [the local chat](http://127.0.0.1:4173/AutoMedic/). The web server uses port 4173 and the APIs use 8790–8793. Stop with Ctrl+C. To check everything with the fixture, stop the demo first, install Chromium with `npx playwright install chromium --only-shell` and run `npm run check`.
+Open [the local chat](http://127.0.0.1:4173/AutoMedic/). The web server uses port 4173 and the APIs use 8790–8794. Stop with Ctrl+C. To check everything with the fixture, stop the demo first, install Chromium with `npx playwright install chromium --only-shell` and run `npm run check`.
 
 The default demo uses the in-memory fixture. To open a verified file instead, run the following once with a new filename, then use the second command for later starts.
 
