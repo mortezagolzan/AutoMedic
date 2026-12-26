@@ -10,7 +10,8 @@
       "A sticking caliper"
     ],
     "stop": "Get grinding checked right away. Do not drive if the pedal feels soft, sinks or the car takes longer to stop.",
-    "ask": "How much pad is left, and are the rotors and calipers in good shape?"
+    "ask": "How much pad is left, and are the rotors and calipers in good shape?",
+    "show": ["pads", "rotor", "caliper"]
   },
   {
     "id": "misfire",
@@ -23,7 +24,8 @@
       "Low compression in a cylinder"
     ],
     "stop": "A flashing check-engine light means you should ease off and stop safely as soon as you can.",
-    "ask": "Which cylinder is misfiring, and what did you test before replacing parts?"
+    "ask": "Which cylinder is misfiring, and what did you test before replacing parts?",
+    "show": ["spark_plug", "coil"]
   },
   {
     "id": "ac",
@@ -49,7 +51,8 @@
       "A stuck blend door inside the dash"
     ],
     "stop": "Avoid driving if you cannot keep the windshield clear, or if the temperature gauge climbs.",
-    "ask": "Is the coolant level right, and does the engine reach its normal temperature?"
+    "ask": "Is the coolant level right, and does the engine reach its normal temperature?",
+    "show": ["thermostat"]
   },
   {
     "id": "no-start",
@@ -62,7 +65,8 @@
       "A starter fault"
     ],
     "stop": "If the battery light comes on while driving, the engine may stop. Pull over somewhere safe and get help.",
-    "ask": "Can you test the battery, the alternator and the starter before replacing any of them?"
+    "ask": "Can you test the battery, the alternator and the starter before replacing any of them?",
+    "show": ["battery", "alternator"]
   },
   {
     "id": "overheating",
@@ -75,7 +79,8 @@
       "A leaking head gasket"
     ],
     "stop": "Stop somewhere safe and turn the engine off if the gauge is high or you see steam. Never open a hot radiator cap.",
-    "ask": "Can you pressure-test the cooling system and check for the leak?"
+    "ask": "Can you pressure-test the cooling system and check for the leak?",
+    "show": ["radiator", "thermostat", "water_pump"]
   },
   {
     "id": "oil",
@@ -112,7 +117,8 @@
       "Worn steering or suspension parts"
     ],
     "stop": "Stop driving if the steering feels loose, suddenly heavy, or the shaking gets worse quickly. It can mean a loose wheel.",
-    "ask": "Can you check the wheel nuts, balance, tires and steering joints?"
+    "ask": "Can you check the wheel nuts, balance, tires and steering joints?",
+    "show": ["tie_rod", "steering_rack"]
   },
   {
     "id": "suspension",
@@ -125,7 +131,8 @@
       "A loose heat shield or exhaust part"
     ],
     "stop": "Avoid driving if the clunk comes with loose steering or a leaning car.",
-    "ask": "Can you check the ball joints and control arms first?"
+    "ask": "Can you check the ball joints and control arms first?",
+    "show": ["shock_absorber", "control_arm"]
   },
   {
     "id": "transmission",
@@ -150,7 +157,8 @@
       "Uneven wear from alignment"
     ],
     "stop": "Do not drive on a flat tire or one with a bulge or cut in the side.",
-    "ask": "Can you check for a puncture and measure the tread depth?"
+    "ask": "Can you check for a puncture and measure the tread depth?",
+    "show": ["tire"]
   },
   {
     "id": "wheel-noise",
@@ -162,7 +170,8 @@
       "Winter tire tread noise"
     ],
     "stop": "Avoid driving if the wheel feels loose or the noise becomes grinding.",
-    "ask": "Can you check the wheel bearings for play?"
+    "ask": "Can you check the wheel bearings for play?",
+    "show": ["wheel_bearing", "wheel_hub", "tire"]
   },
   {
     "id": "belt",
@@ -170,7 +179,8 @@
     "title": "Squeal or chirp from the engine",
     "causes": ["A worn or loose drive belt", "A worn belt tensioner or pulley"],
     "stop": "Stop safely if the noise comes with a battery light, heavy steering or a rising temperature.",
-    "ask": "Can you check the drive belt, tensioner and pulleys?"
+    "ask": "Can you check the drive belt, tensioner and pulleys?",
+    "show": ["serpentine_belt"]
   },
   {
     "id": "check-engine",

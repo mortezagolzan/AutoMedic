@@ -12,13 +12,26 @@ from uuid import UUID
 import httpx
 from pydantic import Field, TypeAdapter
 
-from services.common import HISTORY, SKILL, TLS, Facts, Finding, Line, Strict, uid
+from services.common import (
+    HISTORY,
+    SHOW_SKILL,
+    SKILL,
+    TLS,
+    Component,
+    Facts,
+    Finding,
+    Line,
+    SceneResult,
+    Strict,
+    uid,
+)
 
 DISCOVERY = "/.well-known/agent-card.json"
 URL = os.environ.get("DIAGNOSIS_URL", "http://127.0.0.1:8791")
+SHOW_URL = os.environ.get("VISUALIZATION_URL", "http://127.0.0.1:8793")
 CARD = {
     "name": "Diagnosis",
-    "version": "1.4.0",
+    "version": "1.5.0",
     "description": "Check conditional bulletin evidence and model-level recalls",
     "supportedInterfaces": [
         {"url": URL + "/a2a", "protocolBinding": "JSONRPC", "protocolVersion": "1.0"}
@@ -32,6 +45,31 @@ CARD = {
             "name": "Bulletin review",
             "description": "Look up vehicle and code evidence",
             "tags": ["ignition", "brakes", "recalls"],
+        }
+    ],
+}
+
+
+SHOW_CARD = {
+    "name": "Visualization",
+    "version": "1.0.0",
+    "description": "Choose a reviewed 3D view of a generic car part",
+    "supportedInterfaces": [
+        {
+            "url": SHOW_URL + "/a2a",
+            "protocolBinding": "JSONRPC",
+            "protocolVersion": "1.0",
+        }
+    ],
+    "capabilities": {"streaming": False, "pushNotifications": False},
+    "defaultInputModes": ["application/json"],
+    "defaultOutputModes": ["application/json"],
+    "skills": [
+        {
+            "id": SHOW_SKILL,
+            "name": "Show a part",
+            "description": "Open a front disc brake or coil-on-plug view",
+            "tags": ["brakes", "ignition", "3d"],
         }
     ],
 }
@@ -56,6 +94,20 @@ class Message(Strict):
     parts: tuple[InputPart]
 
 
+class ShowData(Strict):
+    skill: Literal["show-component"] = SHOW_SKILL
+    component: Component
+    highlight: list[Component] = Field(default=[], max_length=3)
+
+
+class ShowPart(Strict):
+    data: ShowData
+
+
+class ShowMessage(Message):
+    parts: tuple[ShowPart]
+
+
 class Config(Strict):
     returnImmediately: Literal[False]
     acceptedOutputModes: tuple[Literal["application/json"]]
@@ -64,6 +116,10 @@ class Config(Strict):
 class Params(Strict):
     message: Message
     configuration: Config
+
+
+class ShowParams(Params):
+    message: ShowMessage
 
 
 class Reference(Strict):
@@ -78,6 +134,11 @@ class RPC(Strict):
 class Send(RPC):
     method: Literal["SendMessage", "SendStreamingMessage"]
     params: Params
+
+
+class Show(RPC):
+    method: Literal["SendMessage"]
+    params: ShowParams
 
 
 class Control(RPC):
@@ -101,7 +162,7 @@ class Notice(Strict):
 
 
 class ResultPart(Strict):
-    data: Finding
+    data: Finding | SceneResult
 
 
 class Artifact(Strict):
@@ -189,26 +250,63 @@ def send_message(turn, context, facts, pending=None, text="", history=(), stream
     )
 
 
-class DiagnosisClient:
-    def __init__(self):
+def show_message(turn, context, component, highlight=()):
+    return Show.model_validate(
+        {
+            "jsonrpc": "2.0",
+            "id": uid(),
+            "method": "SendMessage",
+            "params": {
+                "configuration": {
+                    "returnImmediately": False,
+                    "acceptedOutputModes": ["application/json"],
+                },
+                "message": {
+                    "role": "ROLE_USER",
+                    "messageId": turn,
+                    "contextId": context,
+                    "parts": [
+                        {
+                            "data": {
+                                "skill": SHOW_SKILL,
+                                "component": component,
+                                "highlight": list(highlight),
+                            }
+                        }
+                    ],
+                },
+            },
+        }
+    )
+
+
+class AgentClient:
+    """Calls one trusted agent, fixed at startup. Users never choose the address."""
+
+    def __init__(self, url, key, card, seconds):
+        self.url, self.key, self.card, self.seconds = url, key, card, seconds
         self.revision = None
 
-    async def call(self, owner, request: Send | Control, emit=None):
+    async def call(self, owner, request: Send | Show | Control, emit=None):
         """Return the task. `emit` receives the text of each update of a stream."""
         headers = {
-            "authorization": "Bearer " + os.environ["DIAGNOSIS_KEY"],
+            "authorization": "Bearer " + os.environ[self.key],
             "x-owner": owner,
             "A2A-Version": "1.0",
         }
         async with (
-            asyncio.timeout(28),
+            asyncio.timeout(self.seconds),
             httpx.AsyncClient(
-                base_url=URL, headers=headers, trust_env=False, timeout=28, verify=TLS
+                base_url=self.url,
+                headers=headers,
+                trust_env=False,
+                timeout=self.seconds,
+                verify=TLS,
             ) as http,
         ):
-            if self.revision != CARD["version"]:
+            if self.revision != self.card["version"]:
                 card = (await http.get(DISCOVERY)).raise_for_status().json()
-                if card != CARD:
+                if card != self.card:
                     raise ValueError("Untrusted card, skill or interface")
                 self.revision = card["version"]
             body = request.model_dump(mode="json", exclude_none=True)
@@ -236,7 +334,7 @@ class DiagnosisClient:
                 envelope = Envelope.model_validate_json(response.content)
             if not envelope or request.id != envelope.id:
                 raise ValueError("Incorrect RPC identifier")
-            if isinstance(request, Send):
+            if not isinstance(request, Control):
                 if not isinstance(envelope.result, TaskResult):
                     raise TypeError("Task result required")
                 task = envelope.result.task
@@ -252,3 +350,13 @@ class DiagnosisClient:
             ):
                 raise ValueError("Incorrect task reference")
             return envelope.result
+
+
+class DiagnosisClient(AgentClient):
+    def __init__(self):
+        super().__init__(URL, "DIAGNOSIS_KEY", CARD, 28)
+
+
+class VisualizationClient(AgentClient):
+    def __init__(self):
+        super().__init__(SHOW_URL, "VISUALIZATION_KEY", SHOW_CARD, 5)

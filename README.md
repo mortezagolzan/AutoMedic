@@ -1,8 +1,8 @@
 # AutoMedic
 
-AutoMedic is a Canadian English car help chat. An AI model on Groq writes the replies, and official data supplies the facts. It gives general guidance for common car problems, lists Canadian recalls for most passenger makes and checks one US manufacturer bulletin for the Hyundai Elantra, then suggests a question to take to a technician.
+AutoMedic is a Canadian English car help chat. An AI model on Groq writes the replies, and official data supplies the facts. It gives general guidance for common car problems, shows ten car systems in an interactive 3D view, lists Canadian recalls for most passenger makes and checks one US manufacturer bulletin for the Hyundai Elantra, then suggests a question to take to a technician.
 
-**[Open the live demo](https://automedic.onrender.com)**. It runs on a free service that sleeps when idle, so the first visit can take a minute or more to start. Try this message:
+**[Open the live demo](https://mortezagolzan.github.io/AutoMedic/)**. The page is on GitHub Pages and talks to a free Render service that sleeps when idle, so the first reply can take a minute or more. The [Render address](https://automedic.onrender.com) shows the same chat. Try this message:
 
 > I’m parked. My 2017 Hyundai Elantra shakes at idle. Steady light, P0302.
 
@@ -11,6 +11,43 @@ Reply **2.0 L** when asked about the engine. The answer should link [Hyundai 20-
 The [seed](data/bulletin.json) contains an original summary and a link. It covers certain US 2017 Elantra AD/ADA 2.0 L vehicles with P0300–P0304. A technician must confirm applicability and check for revisions. A code alone cannot establish a failed component or roadworthiness.
 
 Ask **Any recalls for my 2017 Hyundai Elantra?** to see its recalls from Transport Canada, from model year 2008. A match is for the model and year only, so the answer links to the manufacturer’s own Canadian VIN check where one could be confirmed. AutoMedic never needs a VIN. Other makes work too, such as **2022 Ford F-150 recalls?** When a name could mean two vehicles, the chat asks instead of guessing. [How recalls are imported](ingest/README.md)
+
+Say **I hear a grinding noise when I brake** or ask **What is a caliper?** to open a 3D view in the chat.
+
+## The 3D view
+
+The AI does not draw anything. It names parts from a [fixed library](visualization/component-registry.json), and our code ignores any other name. The view starts with the whole assembly, travels to the part and shows it working. Covers turn see-through, and other parts worth a look glow. Drivers can turn the model, zoom, pause or pick another part.
+
+| Assembly         | Parts                                        | What moves                                   |
+| ---------------- | -------------------------------------------- | -------------------------------------------- |
+| Brakes           | Wheel, rotor, pads, caliper, piston          | Press the brake to stop the disc             |
+| Ignition         | Engine top, coil, spark plug                 | The coil lifts off the plug                  |
+| Suspension       | Shock absorber, spring, control arm          | Hit a bump                                   |
+| Cooling          | Radiator, thermostat, water pump             | Coolant cools down. Start from cold          |
+| Charging         | Battery, alternator, serpentine belt         | The belt drives the alternator               |
+| Engine internals | Pistons, crankshaft, valves                  | Four strokes in firing order, in slow motion |
+| Fuel             | Injectors, fuel pump, fuel rail              | Fuel flows and sprays in turn                |
+| Steering         | Tie rods, steering rack                      | The rack turns the wheels                    |
+| Exhaust          | Catalytic converter, muffler, oxygen sensors | Gas passes through and changes               |
+| Wheel assembly   | Tire, hub, bearing                           | The parts slide apart                        |
+
+All of them are generic illustrations made from simple shapes, not the driver's car, and the page says so.
+
+```text
+visualization/
+  component-registry.json   every part: its assembly, name and description
+  viewer.tsx                the card in the chat
+  stage.js                  draws one assembly and handles looking around
+  shapes.js                 shared shapes
+  assemblies/<name>/        one model each, loaded only when needed
+  animations/ camera/ materials/
+```
+
+When Groq is unavailable, each background note names the parts to show for its problem instead.
+
+To add a part, add it to the registry and to its assembly's `parts`. The AI, both agents and the page read the registry. A new assembly also needs a line in `stage.js`.
+
+The views use Three.js ([MIT licence](apps/web/public/three-LICENSE.txt)), which loads only when a view opens. Without WebGL the page shows a description, and with reduced motion the view starts still.
 
 ## How replies are written
 
@@ -27,20 +64,24 @@ VINs, email addresses, phone numbers and postal codes are removed before a messa
 
 ```text
 React + TypeScript → POST /v1/chat → Python coordinator (FastAPI + LangGraph)
-                                        ↓ A2A 1.0 JSON-RPC
-                                    Diagnosis service
-                                        ↓ Streamable HTTP MCP
-                                    Knowledge service → bulletin search
-                                                            (Cloudflare D1 or SQLite FTS5)
+                                        ├─ A2A 1.0 JSON-RPC → Diagnosis agent
+                                        │                         ↓ Streamable HTTP MCP
+                                        │                     Knowledge service → bulletins and recalls
+                                        │                         (Cloudflare D1 or SQLite FTS5)
+                                        └─ A2A 1.0 JSON-RPC → Visualization agent
+                                                                  ↓ Streamable HTTP MCP
+                                                              Scene registry → 3D part library
 ```
 
 - The coordinator checks safety before delegation on every turn. An urgent braking report interrupts routine requests. The English rules have limited coverage and require professional review before wider use.
 - The [A2A client](services/a2a.py) validates a pinned Agent Card and calls SendMessage, SendStreamingMessage, GetTask or CancelTask over HTTP. An engine clarification resumes the same task and context. A terminal finding carries source IDs.
 - [Diagnosis](services/diagnosis.py) uses the Python MCP SDK 1.30.0 with revision 2025-11-25. It initializes a session, discovers tools and calls only `search_technical_bulletins` and `check_vehicle_recalls` on the private [Knowledge server](services/knowledge.py) at `/mcp`. A missing binding or rejected source returns an unavailable response.
-- Three Python services talk over loopback. Each pair uses its own credential. The browser holds the session bearer in memory, so reloading the page starts a new chat.
+- [Visualization](services/visualization.py) turns the part names chosen in the reply into one view, using `get_component_location` on its scene registry. It never sees the driver's words. If it is down, the written answer still arrives. To save memory, the agent and the registry share one process but keep separate credentials.
+- **How this was answered** under each reply lists the agents and tools that ran, their result and time. It never repeats what the driver wrote.
+- Four Python services talk over loopback. Each pair uses its own credential. The browser holds the session bearer in memory, so reloading the page starts a new chat.
 - Sessions and tasks expire after 30 minutes without a completed turn. On Render they live in Cloudflare D1, so a chat continues after the service restarts, and **Reset chat** deletes them. Elsewhere they live in memory and a restart clears them.
-- The [Render deployment](infra/render/README.md) serves the React build and all three services from one container. Only the coordinator is public. A small Cloudflare Worker accepts a fixed list of database operations, so Render holds no Cloudflare account token.
-- Parts pricing, 3D scenes, bookings and external outreach are not included yet.
+- The [Render deployment](infra/render/README.md) serves the React build and all four services from one container. Only the coordinator is public. A small Cloudflare Worker accepts a fixed list of database operations, so Render holds no Cloudflare account token.
+- Parts pricing, bookings and external outreach are not included yet.
 
 ## Review in GitHub Actions
 
@@ -57,8 +98,10 @@ Download **m1-review** within three days for two screenshots and redacted traces
 | A05  | Missing Knowledge binding, no fabricated answer                 |
 | A06  | Deny cross-session task access through both APIs                |
 | A07  | Repeatable recall import, model-level scope, external VIN check |
+| A12  | Caliper view, caliper stays still while wheel and disc turn     |
+| A13  | Spark plug view under the coil, generic parts only              |
 
-[Case definitions](tests/cases.json) · [Executable tests](tests/test_acceptance.py) · [Browser scenarios](e2e/chat.spec.ts)
+[Case definitions](tests/cases.json) · [Executable tests](tests/test_acceptance.py) · [3D view tests](tests/test_visualization.py) · [Browser scenarios](e2e)
 
 ## Optional local demo
 
@@ -71,7 +114,7 @@ npm ci
 npm start
 ```
 
-Open [the local chat](http://127.0.0.1:4173/AutoMedic/). The web server uses port 4173 and the APIs use 8790–8792. Stop with Ctrl+C. To check everything with the fixture, stop the demo first, install Chromium with `npx playwright install chromium --only-shell` and run `npm run check`.
+Open [the local chat](http://127.0.0.1:4173/AutoMedic/). The web server uses port 4173 and the APIs use 8790–8793. Stop with Ctrl+C. To check everything with the fixture, stop the demo first, install Chromium with `npx playwright install chromium --only-shell` and run `npm run check`.
 
 The default demo uses the in-memory fixture. To open a verified file instead, run the following once with a new filename, then use the second command for later starts.
 

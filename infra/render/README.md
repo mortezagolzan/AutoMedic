@@ -5,7 +5,7 @@ The [live demo](https://automedic.onrender.com) uses a free Render web service, 
 ```text
 Browser → Render container → Cloudflare Worker → D1
           coordinator (public)   fixed operations   bulletin, sessions, tasks
-          diagnosis, knowledge (loopback only)
+          diagnosis, knowledge, visualization (loopback only)
 ```
 
 The Worker accepts only the operations in [queries.py](../../services/queries.py). Each service signs in with a key derived from one shared secret and its own role, so Knowledge cannot read sessions and Diagnosis cannot read the coordinator's records. A scheduled job deletes expired sessions and tasks every 10 minutes.
@@ -36,7 +36,7 @@ Render supplies `PORT` and `RENDER_EXTERNAL_URL`. Leave the Docker command empty
 
 ## Update and roll back
 
-Take the commit from a successful [M1 run](https://github.com/mortezagolzan/AutoMedic/actions/workflows/m1.yml) with a **publish** job and set that tag as the image in Render. To roll back, set the previous tag. If `queries.py` or the SQL files changed, load the new SQL, apply the migration and deploy the Worker first.
+Take the commit from a successful [M1 run](https://github.com/mortezagolzan/AutoMedic/actions/workflows/m1.yml) with a **publish** job and set that tag as the image in Render. To roll back, set the previous tag. The GitHub Pages copy of the page updates on every merge to main, so deploy the matching image to Render before merging. If `queries.py` or the SQL files changed, load the new SQL, apply the migration and deploy the Worker first.
 
 To replace the secret, update it in the Worker and in Render. Chat is unavailable until both match.
 

@@ -1,6 +1,10 @@
 import { z } from "zod";
 import approved from "../../data/bulletin.json";
 import makes from "../../data/makes.json";
+import registry from "../../visualization/component-registry.json";
+
+// The page's security policy blocks generated code, so do not try it.
+z.config({ jitless: true });
 
 export const tool = "search_technical_bulletins";
 export const revision = "2025-11-25";
@@ -86,6 +90,38 @@ export const note = z.strictObject({
   causes: z.array(z.string()).min(1).max(6),
   stop: z.string(),
 });
+type Part = keyof typeof registry;
+type Assembly = (typeof registry)[Part]["assembly"];
+export const component = z.enum(Object.keys(registry) as [Part, ...Part[]]);
+export const scene = z
+  .strictObject({
+    assembly: z.enum(
+      Object.values(registry).map((p) => p.assembly) as [
+        Assembly,
+        ...Assembly[],
+      ],
+    ),
+    focus: component,
+    name: z.string(),
+    text: z.string(),
+    highlight: z.array(component).max(3),
+    illustrative: z.literal(true),
+  })
+  .refine((s) => {
+    const known = registry[s.focus];
+    return (
+      known.assembly === s.assembly &&
+      known.name === s.name &&
+      known.text === s.text &&
+      s.highlight.every((h) => registry[h].assembly === s.assembly)
+    );
+  });
+export type Scene = z.infer<typeof scene>;
+export const step = z.strictObject({
+  name: z.string().max(60),
+  ms: z.number().int().min(0),
+  result: z.string().max(80),
+});
 export const finding = z
   .strictObject({
     written: z
@@ -94,6 +130,7 @@ export const finding = z
         question: z.string().nullable(),
         recalls: z.array(z.string()),
         danger: z.boolean(),
+        show: z.array(component).max(4).default([]),
         model: z.string(),
       })
       .optional(),
@@ -109,6 +146,7 @@ export const finding = z
     unknowns: z.array(z.string()),
     mechanicQuestion: z.string(),
     componentIds: z.array(z.string()),
+    steps: z.array(step).default([]),
     sources: z.array(evidence).max(1),
   })
   .refine((f) =>
@@ -129,6 +167,7 @@ export const block = z.discriminatedUnion("type", [
   z.strictObject({ type: z.literal("source"), source: evidence }),
   z.strictObject({ type: z.literal("recall"), recall }),
   z.strictObject({ type: z.literal("note"), note }),
+  z.strictObject({ type: z.literal("scene"), scene }),
 ]);
 export const answer = z.strictObject({
   turnId: id,
@@ -138,6 +177,7 @@ export const answer = z.strictObject({
   model: z.string().max(60).optional(),
   blocks: z.array(block).min(1),
   taskId: id.optional(),
+  steps: z.array(step).default([]),
 });
 export type Answer = z.infer<typeof answer>;
 export const draft = z.strictObject({ text: z.string().max(2000) });

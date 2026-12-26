@@ -129,8 +129,8 @@ def assert_match(answer):
 
 def test_A01_conditional_bulletin_over_both_protocols(chat):
     assert_match(chat.send("A01"))
-    events = chat.events()
-    assert [event["method"] for event in events] == [
+    # Diagnosis asks Knowledge, then Visualization asks the scene registry.
+    exchange = [
         "agent-card",
         "initialize",
         "notifications/initialized",
@@ -138,9 +138,14 @@ def test_A01_conditional_bulletin_over_both_protocols(chat):
         "tools/call",
         "SendMessage",
     ]
-    assert events[-2]["tool"] == TOOL
-    assert events[-2]["evidence"] == SOURCE
-    assert events[-1]["status"] == COMPLETE
+    events = chat.events()
+    assert [event["method"] for event in events] == exchange * 2
+    assert (events[4]["tool"], events[4]["evidence"]) == (TOOL, SOURCE)
+    assert (events[10]["tool"], events[10]["evidence"]) == (
+        "get_component_location",
+        "coil",
+    )
+    assert events[5]["status"] == events[11]["status"] == COMPLETE
 
 
 def test_A02_resume_same_task_and_context(chat):
@@ -161,7 +166,9 @@ def test_A02_resume_same_task_and_context(chat):
     assert after["status"]["state"] == COMPLETE
     finding = after["artifacts"][0]["parts"][0]["data"]
     assert finding["possibleCauses"][0]["sourceIds"] == [SOURCE]
-    sends = [e for e in chat.events() if e["method"] == "SendMessage"]
+    sends = [
+        e for e in chat.events() if e["method"] == "SendMessage" and "resumed" in e
+    ]
     assert [(e["status"], e["resumed"]) for e in sends] == [
         (PENDING, False),
         (COMPLETE, True),
@@ -171,8 +178,8 @@ def test_A02_resume_same_task_and_context(chat):
 def test_A03_incompatible_engine_has_no_citation(chat):
     answer = chat.send("A03")
     assert answer["status"] == "partial"
-    # A general note may follow, but never a citation.
-    assert {block["type"] for block in answer["blocks"]} <= {"text", "note"}
+    # A general note and picture may follow, but never a citation.
+    assert {block["type"] for block in answer["blocks"]} <= {"text", "note", "scene"}
     assert "evidence gap" in answer["blocks"][0]["text"].lower()
     assert SOURCE not in json.dumps(answer)
     assert any(e.get("tool") == TOOL and e["status"] == "empty" for e in chat.events())

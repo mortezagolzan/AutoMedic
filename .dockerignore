@@ -5,6 +5,8 @@
 !data/
 !data/*.sql
 !data/*.json
+!visualization/
+!visualization/component-registry.json
 !apps/
 !apps/web/
 !apps/web/dist/

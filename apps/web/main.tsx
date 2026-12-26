@@ -2,6 +2,7 @@ import { createRoot } from "react-dom/client";
 import { useEffect, useRef, useState } from "react";
 import { answer, draft as part, type Answer } from "../../packages/contracts";
 import { urgent, emergency } from "../../packages/policy";
+import { SceneCard } from "../../visualization/viewer";
 import "./style.css";
 
 const example =
@@ -335,6 +336,8 @@ function Chat() {
                               {b.source.id} · {b.source.applicability}
                             </span>
                           </a>
+                        ) : b.type === "scene" ? (
+                          <SceneCard key={j} scene={b.scene} />
                         ) : b.type === "note" ? (
                           <div key={j} className="source note">
                             <b>{b.note.title}</b>
@@ -397,6 +400,18 @@ function Chat() {
                         ) : (
                           <p key={j}>{b.text}</p>
                         ),
+                      )}
+                      {reply.steps.length > 0 && (
+                        <details className="activity">
+                          <summary>How this was answered</summary>
+                          <ol>
+                            {reply.steps.map((s, j) => (
+                              <li key={j}>
+                                <b>{s.name}</b> {s.result} <i>{s.ms} ms</i>
+                              </li>
+                            ))}
+                          </ol>
+                        </details>
                       )}
                       {reply.model && (
                         <small className="writer">
