@@ -679,11 +679,11 @@ test("The demo notice stays in sight above a long chat", async ({
   await expect(notice).toBeVisible();
   await page.screenshot({ path: `review/notice-${info.project.name}.png` });
   const input = page.getByRole("textbox", { name: "Message" });
-  for (const text of ["My car is overheating", "Where is the caliper?"]) {
+  for (const text of ["Hello", "Find me a mechanic in Toronto"]) {
     await input.fill(text);
     await input.press("Enter");
     await expect(
-      page.locator("article").last().locator("section"),
+      page.locator("article").last().locator("> section"),
     ).toBeVisible();
   }
   await page.waitForTimeout(800);
