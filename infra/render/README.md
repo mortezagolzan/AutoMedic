@@ -5,7 +5,7 @@ The [live demo](https://automedic.onrender.com) uses a free Render web service, 
 ```text
 Browser → Render container → Cloudflare Worker → D1
           coordinator (public)   fixed operations   bulletin, sessions, tasks
-          diagnosis, knowledge, visualization, parts (loopback only)
+          diagnosis, knowledge, visualization, parts, shops (loopback only)
 ```
 
 The Worker accepts only the operations in [queries.py](../../services/queries.py). Each service signs in with a key derived from one shared secret and its own role, so Knowledge cannot read sessions and Diagnosis cannot read the coordinator's records. A scheduled job deletes expired sessions and tasks every 10 minutes.
@@ -31,6 +31,8 @@ Create a **Web Service** from an **Existing Image** on the **Free** instance typ
 | `D1_GATEWAY_URL`  | The Worker's `https://….workers.dev` address                                                           |
 | `D1_GATEWAY_KEY`  | The same secret as the Worker, entered in Render                                                       |
 | `GROQ_API_KEY`    | A Groq key from a free account with no card, entered in Render. Without it the chat uses fixed answers |
+
+`GROQ_MODELS`, `SESSION_MINUTES` and `CHAT_HISTORY` are optional. [.env.example](../../.env.example) explains them.
 
 Render supplies `PORT` and `RENDER_EXTERNAL_URL`. Leave the Docker command empty.
 

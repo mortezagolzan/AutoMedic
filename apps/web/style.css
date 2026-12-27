@@ -481,6 +481,53 @@ a.source:hover {
 .stores a:hover {
   background: var(--hover);
 }
+.locate {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin: 4px 0 16px;
+  font-size: 14px;
+  color: var(--soft);
+}
+.locate button {
+  padding: 6px 14px;
+  border: 1px solid var(--edge);
+  border-radius: 999px;
+  background: none;
+  color: var(--ink);
+}
+.locate button:hover {
+  background: var(--hover);
+}
+.shops tbody th {
+  font-weight: 500;
+}
+.shops th span {
+  display: block;
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--soft);
+}
+.shops table a {
+  color: inherit;
+  text-decoration-color: var(--edge-focus);
+  text-underline-offset: 3px;
+}
+.shops td {
+  white-space: nowrap;
+}
+.prices.shops tbody td:nth-child(3) {
+  font-weight: 400;
+}
+.shops .credit {
+  margin-top: 12px;
+  font-size: 12px;
+  color: var(--soft);
+}
+.credit a {
+  color: inherit;
+}
 summary {
   width: fit-content;
   cursor: pointer;

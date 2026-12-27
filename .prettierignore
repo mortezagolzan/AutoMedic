@@ -8,3 +8,4 @@ test-results
 .pytest_cache
 .ruff_cache
 data/vehicles.json
+data/shops.json

@@ -31,9 +31,9 @@ from services.common import (
     uid,
 )
 from services.mcp import tools
-from services.policy import missing, named, part, problem, wants_prices
+from services.policy import missing, named, part, problem, wants_prices, wants_shop
 from services.store import Store, StoreError
-from services.vehicles import recognize, related, vin_check
+from services.vehicles import models, recognize, related, vin_check
 from services.writer import write
 
 app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
@@ -196,7 +196,7 @@ def general(text, facts, finding, asking):
         if not asking and not gap and COMMERCE.search(text):
             finding["mechanicQuestion"] = ""
             finding["unknowns"] = [
-                "Name the part you want to buy, and I can show example prices and links to stores. Repair shops and appointments are not available in this demo."
+                "Name the part you want to buy, and I can show example prices and links to stores. Ask for a mechanic and your city to see repair shops. Appointments are not available in this demo."
             ]
         elif not asking and not gap and (component := named(text)):
             finding["mechanicQuestion"] = ""
@@ -232,6 +232,8 @@ def evidence(facts, history, recall, source, found):
     }
     if facts.recalls and not (facts.year and facts.make and facts.model):
         data["missing"] = missing(facts)
+    if facts.make and not facts.model:
+        data["modelsOfThisMake"] = models(facts.make, facts.year)[:40]
     if not recall:
         # The driver did not ask, or the car is not known yet.
         pass
@@ -311,6 +313,7 @@ async def converse(asked, recall, source, found, steps, emit=None):
         "mechanicQuestion": "",
         "componentIds": written.show,
         "prices": written.prices,
+        "shops": written.shops,
         "notes": notes,
         "recalls": [r.model_dump() for r in cards],
         "sources": [source.model_dump()] if source and facts.engine else [],
@@ -432,6 +435,18 @@ async def assess(msg, emit=None):
         finding["prices"] = prices
         finding["unknowns"] = [
             f"I can compare example prices and link to real stores for: {', '.join(prices)}."
+        ]
+    elif (
+        not finding["sources"]
+        and not asking
+        and (city := wants_shop(msg.parts[0].data.text, history))
+    ):
+        finding.pop("guidance", None)
+        finding["mechanicQuestion"] = ""
+        finding["componentIds"] = []
+        finding["shops"] = city
+        finding["unknowns"] = [
+            "I can list repair shops from public map data. I do not rate them, so call first."
         ]
     elif component := part(msg.parts[0].data.text):
         finding["componentIds"] = [component]

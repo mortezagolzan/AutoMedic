@@ -16,6 +16,7 @@ from services.common import (
     HISTORY,
     MOST_PARTS,
     PARTS_SKILL,
+    SHOPS_SKILL,
     SHOW_SKILL,
     SKILL,
     TLS,
@@ -26,7 +27,9 @@ from services.common import (
     Name,
     PartName,
     PartsResult,
+    Place,
     SceneResult,
+    ShopsResult,
     Strict,
     uid,
 )
@@ -35,9 +38,10 @@ DISCOVERY = "/.well-known/agent-card.json"
 URL = os.environ.get("DIAGNOSIS_URL", "http://127.0.0.1:8791")
 SHOW_URL = os.environ.get("VISUALIZATION_URL", "http://127.0.0.1:8793")
 PARTS_URL = os.environ.get("PARTS_URL", "http://127.0.0.1:8794")
+SHOPS_URL = os.environ.get("SHOPS_URL", "http://127.0.0.1:8795")
 CARD = {
     "name": "Diagnosis",
-    "version": "1.6.0",
+    "version": "1.7.0",
     "description": "Check conditional bulletin evidence and model-level recalls",
     "supportedInterfaces": [
         {"url": URL + "/a2a", "protocolBinding": "JSONRPC", "protocolVersion": "1.0"}
@@ -106,6 +110,27 @@ PARTS_CARD = {
 }
 
 
+SHOPS_CARD = PARTS_CARD | {
+    "name": "Shops",
+    "description": "List repair shops in a city from public map data",
+    "supportedInterfaces": [
+        {
+            "url": SHOPS_URL + "/a2a",
+            "protocolBinding": "JSONRPC",
+            "protocolVersion": "1.0",
+        }
+    ],
+    "skills": [
+        {
+            "id": SHOPS_SKILL,
+            "name": "Find repair shops",
+            "description": "List shops near a city centre, closest first",
+            "tags": ["repair", "shops", "canada"],
+        }
+    ],
+}
+
+
 class Data(Strict):
     skill: Literal["assess-bulletin"] = SKILL
     facts: Facts
@@ -155,6 +180,19 @@ class PartsMessage(Message):
     parts: tuple[PartsPart]
 
 
+class ShopsData(Strict):
+    skill: Literal["find-shops"] = SHOPS_SKILL
+    place: Place
+
+
+class ShopsPart(Strict):
+    data: ShopsData
+
+
+class ShopsMessage(Message):
+    parts: tuple[ShopsPart]
+
+
 class Config(Strict):
     returnImmediately: Literal[False]
     acceptedOutputModes: tuple[Literal["application/json"]]
@@ -171,6 +209,10 @@ class ShowParams(Params):
 
 class PartsParams(Params):
     message: PartsMessage
+
+
+class ShopsParams(Params):
+    message: ShopsMessage
 
 
 class Reference(Strict):
@@ -197,6 +239,11 @@ class Compare(RPC):
     params: PartsParams
 
 
+class FindShops(RPC):
+    method: Literal["SendMessage"]
+    params: ShopsParams
+
+
 class Control(RPC):
     method: Literal["GetTask", "CancelTask"]
     params: Reference
@@ -218,7 +265,7 @@ class Notice(Strict):
 
 
 class ResultPart(Strict):
-    data: Finding | SceneResult | PartsResult
+    data: Finding | SceneResult | PartsResult | ShopsResult
 
 
 class Artifact(Strict):
@@ -312,6 +359,12 @@ def parts_message(turn, context, parts, facts):
     return message(Compare, turn, context, {"parts": parts, **car})
 
 
+def shops_message(turn, context, city, near=None):
+    return message(
+        FindShops, turn, context, {"place": Place(city=city, near=near).model_dump()}
+    )
+
+
 class AgentClient:
     """Calls one trusted agent, fixed at startup. Users never choose the address."""
 
@@ -319,7 +372,9 @@ class AgentClient:
         self.url, self.key, self.card, self.seconds = url, key, card, seconds
         self.revision = None
 
-    async def call(self, owner, request: Send | Show | Compare | Control, emit=None):
+    async def call(
+        self, owner, request: Send | Show | Compare | FindShops | Control, emit=None
+    ):
         """Return the task. `emit` receives the text of each update of a stream."""
         headers = {
             "authorization": "Bearer " + os.environ[self.key],
@@ -397,3 +452,8 @@ class VisualizationClient(AgentClient):
 class PartsClient(AgentClient):
     def __init__(self):
         super().__init__(PARTS_URL, "PARTS_KEY", PARTS_CARD, 6)
+
+
+class ShopsClient(AgentClient):
+    def __init__(self):
+        super().__init__(SHOPS_URL, "SHOPS_KEY", SHOPS_CARD, 6)

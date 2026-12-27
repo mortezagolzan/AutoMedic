@@ -3,7 +3,9 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { answer, draft as part, type Answer } from "../../packages/contracts";
 import { urgent, emergency } from "../../packages/policy";
 import { Icon, SceneCard } from "../../visualization/viewer";
+import { findSpot, type Spot } from "./locate";
 import { PriceCard } from "./prices";
+import { ShopCard } from "./shops";
 import "./style.css";
 
 const examples = [
@@ -228,6 +230,7 @@ function Chat() {
     retry.current = null;
     const old = token.current;
     token.current = "";
+    near.current = undefined;
     setDraft("");
     setHistory([]);
     setStatus("");
@@ -245,8 +248,41 @@ function Chat() {
       }
     refocus();
   }
-  async function send() {
-    const question = draft.trim();
+  // When a reply asks for the city, the browser offers to share the location. The driver
+  // can always type the city instead, and typing or a new chat wins over a late answer.
+  const [place, setPlace] = useState("");
+  const typedText = useRef("");
+  // Kept only on this page, until a new chat. It sorts the shop list.
+  const near = useRef<Spot["near"]>(undefined);
+  typedText.current = draft;
+  const latest = history.at(-1)?.reply;
+  const current = useRef(latest);
+  current.current = latest;
+  async function locate() {
+    const asked = latest;
+    setPlace("Finding your city…");
+    let note = "";
+    let spot: Spot | undefined;
+    try {
+      spot = await findSpot();
+      if (!spot) note = "You seem to be outside our cities. Please type yours.";
+    } catch {
+      note = "Location is not available. Please type your city.";
+    }
+    if (current.current !== asked) return;
+    setPlace(note);
+    if (spot && !typedText.current.trim()) {
+      setPlace("");
+      near.current = spot.near;
+      void send(`I’m in ${spot.city}`);
+    }
+  }
+  useEffect(() => {
+    setPlace("");
+    if (latest?.needs === "city") void locate();
+  }, [latest]);
+  async function send(text = draft) {
+    const question = text.trim();
     if (busy || !question || !api) return;
     const repeat = retry.current?.question === question;
     const turnId = repeat ? retry.current!.turnId : crypto.randomUUID();
@@ -282,7 +318,12 @@ function Chat() {
           Accept: "text/event-stream, application/json",
           Authorization: "Bearer " + token.current,
         },
-        body: JSON.stringify({ turnId, text: question, locale: "en-CA" }),
+        body: JSON.stringify({
+          turnId,
+          text: question,
+          locale: "en-CA",
+          near: near.current,
+        }),
         signal: patience(45000),
       });
       if (!r.ok) {
@@ -419,6 +460,8 @@ function Chat() {
                             <SceneCard key={j} scene={b.scene} />
                           ) : b.type === "offers" ? (
                             <PriceCard key={j} offers={b.offers} />
+                          ) : b.type === "shops" ? (
+                            <ShopCard key={j} found={b.found} />
                           ) : b.type === "note" ? (
                             <div key={j} className="source note">
                               <b>{b.note.title}</b>
@@ -486,6 +529,21 @@ function Chat() {
                             <p key={j}>{b.text}</p>
                           ),
                         )}
+                        {reply?.needs === "city" &&
+                          i === history.length - 1 && (
+                            <div className="locate">
+                              <button
+                                type="button"
+                                onClick={() => void locate()}
+                              >
+                                Use my location
+                              </button>
+                              <span role="status">
+                                {place ||
+                                  "Used only to find the shops closest to you. It is not saved or sent to the AI."}
+                              </span>
+                            </div>
+                          )}
                         {reply && reply.steps.length > 0 && (
                           <details className="activity">
                             <summary>How this was answered</summary>

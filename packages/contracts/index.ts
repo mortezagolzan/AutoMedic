@@ -177,6 +177,36 @@ export const quotes = z.strictObject({
   demo: z.literal(true),
 });
 export type Quotes = z.infer<typeof quotes>;
+const cityName = z.string().regex(/^\p{L}[\p{L}\p{N}_ .,'’-]{1,59}$/u);
+export const shops = z.strictObject({
+  city: cityName,
+  measuredFrom: z.enum(["centre", "driver"]),
+  shops: z
+    .array(
+      z.strictObject({
+        id: z.string().regex(/^(node|way|relation)\/\d+$/),
+        name: z.string().min(2).max(80),
+        address: z.string().max(120).optional(),
+        phone: z
+          .string()
+          .regex(/^\d{3}-\d{3}-\d{4}$/)
+          .optional(),
+        website: z
+          .string()
+          .regex(/^https?:\/\/\S+$/)
+          .max(200)
+          .optional(),
+        km: z.number().min(0).max(50),
+      }),
+    )
+    .max(6),
+  dataDate: z.iso.date(),
+  search: z
+    .string()
+    .max(400)
+    .startsWith("https://www.google.com/maps/search/?api=1&query="),
+});
+export type Shops = z.infer<typeof shops>;
 export const step = z.strictObject({
   name: z.string().max(60),
   ms: z.number().int().min(0),
@@ -193,6 +223,7 @@ export const finding = z
         show: z.array(component).max(4).default([]),
         missing: z.string().max(40).nullish(),
         prices: z.array(partName).max(3).default([]),
+        shops: cityName.nullish(),
         model: z.string(),
       })
       .optional(),
@@ -209,6 +240,7 @@ export const finding = z
     mechanicQuestion: z.string(),
     componentIds: z.array(z.string()),
     prices: z.array(partName).max(3).default([]),
+    shops: cityName.nullish(),
     steps: z.array(step).default([]),
     sources: z.array(evidence).max(1),
   })
@@ -222,7 +254,12 @@ export const turn = z.strictObject({
   turnId: id,
   text: z.string().trim().min(1).max(1000),
   locale: z.literal("en-CA"),
-  city: z.string().max(80).optional(),
+  near: z
+    .strictObject({
+      lat: z.number().min(41).max(84),
+      lon: z.number().min(-142).max(-52),
+    })
+    .optional(),
 });
 export const block = z.discriminatedUnion("type", [
   z.strictObject({ type: z.literal("text"), text: z.string() }),
@@ -232,6 +269,7 @@ export const block = z.discriminatedUnion("type", [
   z.strictObject({ type: z.literal("note"), note }),
   z.strictObject({ type: z.literal("scene"), scene }),
   z.strictObject({ type: z.literal("offers"), offers: quotes }),
+  z.strictObject({ type: z.literal("shops"), found: shops }),
 ]);
 export const answer = z.strictObject({
   turnId: id,
@@ -241,6 +279,7 @@ export const answer = z.strictObject({
   model: z.string().max(60).optional(),
   blocks: z.array(block).min(1),
   taskId: id.optional(),
+  needs: z.literal("city").optional(),
   steps: z.array(step).default([]),
 });
 export type Answer = z.infer<typeof answer>;

@@ -62,6 +62,17 @@ The views use Three.js ([MIT licence](apps/web/public/three-LICENSE.txt)), which
 
 Unknown shipping is shown as unknown, and there is no installed total. A part that is not in the catalogue gets store links only. The first time a message describes danger, only the warning and advice are shown. A driver who was warned and still asks gets the prices under them.
 
+## Repair shops
+
+Ask **Can you find me a mechanic?** The chat asks for the city, or uses the one already mentioned, and lists up to six shops. They are sorted from the driver if they shared their location, or else from the city centre.
+
+- **The shops are real.** They come from [OpenStreetMap](https://www.openstreetmap.org/copyright) (© OpenStreetMap contributors, [ODbL](https://opendatacommons.org/licenses/odbl/1-0/)) and are stored in [data/shops.json](data/shops.json), which stays under that licence. AutoMedic does not rate or check them, and the card shows the date of the data.
+- **17 cities are covered** ([list](data/cities.json)). Any other place gets a map search link. `python -m ingest.shops data/shops.json` refreshes the list. It keeps shops with a phone number or website and leaves out glass, body and detailing businesses.
+- **Location is optional.** When the city is missing, the browser asks to share the location. The page rounds it to about 100 m and sends it only to our own server, which uses it once to sort the shops. It is not stored, written to a log or given to the AI. A driver who says no types the city.
+- The AI names only the city. The [Shops agent](services/shops.py) and our code build the list, and the AI never sees it. The first time a message describes danger, no list is shown.
+
+There are no appointments yet, and a listing does not mean that a shop is open.
+
 ## How replies are written
 
 1. **We look up the facts:** the vehicle, the reviewed bulletin, its Canadian recalls if the driver asked about them and a short [background note](data/notes.json).
@@ -84,19 +95,22 @@ React + TypeScript → POST /v1/chat → Python coordinator (FastAPI + LangGraph
                                         ├─ A2A 1.0 JSON-RPC → Visualization agent
                                         │                         ↓ Streamable HTTP MCP
                                         │                     Scene registry → 3D part library
-                                        └─ A2A 1.0 JSON-RPC → Parts agent
+                                        ├─ A2A 1.0 JSON-RPC → Parts agent
+                                        │                         ↓ Streamable HTTP MCP
+                                        │                     Demo catalogue → made-up offers
+                                        └─ A2A 1.0 JSON-RPC → Shops agent
                                                                   ↓ Streamable HTTP MCP
-                                                              Demo catalogue → made-up offers
+                                                              Map listings → real repair shops
 ```
 
 - The coordinator puts safety first in every answer. If the model reports danger, the warning comes before everything else. This judgement has limited testing and requires professional review before wider use.
 - The [A2A client](services/a2a.py) validates a pinned Agent Card and calls SendMessage, SendStreamingMessage, GetTask or CancelTask over HTTP. An engine clarification resumes the same task and context. A terminal finding carries source IDs.
 - [Diagnosis](services/diagnosis.py) uses the Python MCP SDK 1.30.0 with revision 2025-11-25. It initializes a session, discovers tools and calls only `search_technical_bulletins` and `check_vehicle_recalls` on the private [Knowledge server](services/knowledge.py) at `/mcp`. A missing binding or rejected source returns an unavailable response.
-- [Visualization](services/visualization.py) turns the part names chosen in the reply into one view, using `get_component_location` on its scene registry. It never sees the driver's words. [Parts](services/parts.py) works the same way with `find_part_offers`. Both run at the same time, and if one is down the rest of the answer still arrives. To save memory, each agent shares [one process](services/helper.py) with its registry but keeps separate credentials.
+- [Visualization](services/visualization.py) turns the part names chosen in the reply into one view, using `get_component_location` on its scene registry. It never sees the driver's words. [Parts](services/parts.py) works the same way with `find_part_offers`, and [Shops](services/shops.py) with `find_nearby_mechanics`. All three run at the same time, and if one is down the rest of the answer still arrives. To save memory, each agent shares [one process](services/helper.py) with its registry but keeps separate credentials.
 - **How this was answered** under each reply lists the agents and tools that ran, their result and time. It never repeats what the driver wrote.
-- Five Python services talk over loopback. Each pair uses its own credential. The browser holds the session bearer in memory, so reloading the page starts a new chat.
+- Six Python services talk over loopback. Each pair uses its own credential. The browser holds the session bearer in memory, so reloading the page starts a new chat.
 - Sessions and tasks expire after 30 minutes without a completed turn. On Render they live in Cloudflare D1, so a chat continues after the service restarts, and **Reset chat** deletes them. Elsewhere they live in memory and a restart clears them.
-- The [Render deployment](infra/render/README.md) serves the React build and all five services from one container. Only the coordinator is public. A small Cloudflare Worker accepts a fixed list of database operations, so Render holds no Cloudflare account token.
+- The [Render deployment](infra/render/README.md) serves the React build and all six services from one container. Only the coordinator is public. A small Cloudflare Worker accepts a fixed list of database operations, so Render holds no Cloudflare account token.
 - Real prices, bookings and external outreach are not included yet.
 
 ## Review in GitHub Actions
@@ -118,8 +132,9 @@ Download **m1-review** within three days for two screenshots and redacted traces
 | A12  | Caliper view, caliper stays still while wheel and disc turn     |
 | A13  | Spark plug view under the coil, generic parts only              |
 | A14  | Comparable offers ranked by price, unknown shipping stays so    |
+| A16  | Real, dated and credited shops, city never guessed              |
 
-[Case definitions](tests/cases.json) · [Executable tests](tests/test_acceptance.py) · [3D view tests](tests/test_visualization.py) · [Price tests](tests/test_parts.py) · [Browser scenarios](e2e)
+[Case definitions](tests/cases.json) · [Executable tests](tests/test_acceptance.py) · [3D view tests](tests/test_visualization.py) · [Price tests](tests/test_parts.py) · [Shop tests](tests/test_shops.py) · [Browser scenarios](e2e)
 
 ## Optional local demo
 
@@ -132,7 +147,9 @@ npm ci
 npm start
 ```
 
-Open [the local chat](http://127.0.0.1:4173/AutoMedic/). The web server uses port 4173 and the APIs use 8790–8794. Stop with Ctrl+C. To check everything with the fixture, stop the demo first, install Chromium with `npx playwright install chromium --only-shell` and run `npm run check`.
+Settings are read from a private `.env` file with [python-dotenv](https://pypi.org/project/python-dotenv/). Run `cp .env.example .env` and edit it. [.env.example](.env.example) explains each setting. The keys that the services use between themselves are not there, because every start makes new ones.
+
+Open [the local chat](http://127.0.0.1:4173/AutoMedic/). The web server uses port 4173 and the APIs use 8790–8795. Stop with Ctrl+C. To check everything with the fixture, stop the demo first, install Chromium with `npx playwright install chromium --only-shell` and run `npm run check`.
 
 The default demo uses the in-memory fixture. To open a verified file instead, run the following once with a new filename, then use the second command for later starts.
 

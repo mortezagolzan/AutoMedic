@@ -24,9 +24,11 @@ from services.a2a import (
     Control,
     DiagnosisClient,
     PartsClient,
+    ShopsClient,
     VisualizationClient,
     parts_message,
     send_message,
+    shops_message,
     show_message,
 )
 from services.common import (
@@ -40,6 +42,7 @@ from services.common import (
     OffersBlock,
     RecallBlock,
     SceneBlock,
+    ShopsBlock,
     Source,
     Text,
     Turn,
@@ -49,7 +52,7 @@ from services.common import (
     trace,
     uid,
 )
-from services.policy import EMERGENCY, extract, missing, table, urgent
+from services.policy import EMERGENCY, extract, missing, shop_plan, table, urgent
 from services.store import Store, StoreError
 from services.writer import private
 
@@ -58,7 +61,8 @@ store = Store("coordinator", db)
 agent = DiagnosisClient()
 viewer = VisualizationClient()
 seller = PartsClient()
-# These two start last, so right after a start they may need a moment.
+finder = ShopsClient()
+# These three start last, so right after a start they may need a moment.
 STARTED = time.monotonic()
 WARMUP = float(os.environ.get("HELPER_WARMUP", "0"))
 PATIENCE = 20
@@ -85,7 +89,10 @@ async def lifespan(app):
 
 
 app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
-origins = [os.getenv("PUBLIC_ORIGIN", "http://127.0.0.1:4173")]
+origins = [
+    os.getenv("PUBLIC_ORIGIN")
+    or "http://127.0.0.1:" + (os.getenv("WEB_PORT") or "4173")
+]
 if os.getenv("SERVE_WEB"):
     from fastapi.responses import RedirectResponse
     from fastapi.staticfiles import StaticFiles
@@ -125,7 +132,9 @@ class State(TypedDict, total=False):
     prices: list[str]
     # The prices wait until the driver names the car.
     waiting: bool
+    shops: str | None
     view: tuple
+    places: tuple
     offers: tuple
 
 
@@ -230,7 +239,7 @@ def shown(finding):
 async def diagnose(state: State):
     """Ask Diagnosis, then note which parts it wants shown and what each stage did."""
     started = time.monotonic()
-    answer, parts, prices, inner, written = await delegate(state)
+    answer, parts, prices, city, inner, written = await delegate(state)
     result = {
         "completed": "Answered",
         "partial": "Answered in part",
@@ -255,12 +264,21 @@ async def diagnose(state: State):
         prices, plan = [], None
     if plan == "ask" and not any(b.type == "question" for b in answer.blocks):
         answer.blocks.append(Text(type="question", text=missing(facts)))
+    where = shop_plan(city, danger, state["history"])
+    if where == "wait" or (danger and not written):
+        city = where = None
+    if where == "ask":
+        city = "ask"
+        answer.needs = "city"
+    if where == "ask" and not any(b.type == "question" for b in answer.blocks):
+        answer.blocks.append(Text(type="question", text="Which city are you in?"))
     return {
         "answer": answer,
         "parts": parts,
         "missing": absent,
         "prices": prices,
         "waiting": plan == "ask",
+        "shops": city,
     }
 
 
@@ -324,11 +342,30 @@ async def shop(state: State):
     return {"offers": offers}
 
 
+async def locate(state: State):
+    turn = state["turn"]
+    rpc = shops_message(turn.turnId, state["context"], state["shops"], turn.near)
+    places = await consult(
+        "Shops agent (A2A)",
+        finder,
+        state["owner"],
+        rpc,
+        lambda answer: (
+            ShopsBlock(found=answer.found),
+            f"{len(answer.found.shops)} shops",
+        ),
+    )
+    if not places[0]:
+        places = [Text(text="The shop list is unavailable right now.")], places[1]
+    return {"places": places}
+
+
 def helpers_for(state: State):
     """The helpers this answer needs. They run at the same time."""
     wanted = [
         *(["visualization"] if state["parts"] else []),
         *(["parts"] if state["prices"] and not state["waiting"] else []),
+        *(["shops"] if state["shops"] not in (None, "ask") else []),
     ]
     return wanted or "compose"
 
@@ -340,7 +377,9 @@ def compose(state: State):
         (i for i, b in enumerate(answer.blocks) if b.type != "text"),
         len(answer.blocks),
     )
-    for cards, steps in filter(None, (state.get("view"), state.get("offers"))):
+    for cards, steps in filter(
+        None, (state.get("view"), state.get("offers"), state.get("places"))
+    ):
         answer.blocks[at:at] = cards
         at += len(cards)
         answer.steps += steps
@@ -348,8 +387,8 @@ def compose(state: State):
 
 
 async def delegate(state: State):
-    """Diagnosis's answer, the parts to show, the parts to price, its own stages, and what
-    the model wrote, if anything."""
+    """Diagnosis's answer, the parts to show, the parts to price, the city for a shop,
+    its own stages, and what the model wrote, if anything."""
     turn = state["turn"]
     rpc = send_message(
         turn.turnId,
@@ -365,7 +404,14 @@ async def delegate(state: State):
         if isinstance(task, CompleteTask):
             f = task.artifacts[0].parts[0].data
             if f.written:
-                return conversation(turn, f), shown(f), f.prices, f.steps, f.written
+                return (
+                    conversation(turn, f),
+                    shown(f),
+                    f.prices,
+                    f.shops,
+                    f.steps,
+                    f.written,
+                )
             # Say first that a code has no matching evidence.
             gaps = [t for t in f.unknowns if t.startswith("Evidence gap")]
             blocks = [Text(text=t) for t in gaps]
@@ -386,6 +432,7 @@ async def delegate(state: State):
                 ),
                 shown(f),
                 f.prices,
+                f.shops,
                 f.steps,
                 None,
             )
@@ -401,6 +448,7 @@ async def delegate(state: State):
                 ),
                 [],
                 [],
+                None,
                 [],
                 None,
             )
@@ -418,6 +466,7 @@ async def delegate(state: State):
         ),
         [],
         [],
+        None,
         [],
         None,
     )
@@ -430,12 +479,14 @@ graph.add_edge(START, "read")
 graph.add_edge("read", "diagnosis")
 graph.add_node("visualization", visualize)
 graph.add_node("parts", shop)
+graph.add_node("shops", locate)
 graph.add_node("compose", compose)
 graph.add_conditional_edges(
-    "diagnosis", helpers_for, ["visualization", "parts", "compose"]
+    "diagnosis", helpers_for, ["visualization", "parts", "shops", "compose"]
 )
 graph.add_edge("visualization", "compose")
 graph.add_edge("parts", "compose")
+graph.add_edge("shops", "compose")
 graph.add_edge("compose", END)
 workflow = graph.compile()
 
@@ -587,6 +638,7 @@ async def chat(request: Request):
                     missing=result["missing"],
                     prices=result["prices"],
                     waiting=result["waiting"],
+                    shops=result["shops"],
                 ),
                 str(answer.taskId) if answer.taskId else None,
                 int(time.time()) + TTL,

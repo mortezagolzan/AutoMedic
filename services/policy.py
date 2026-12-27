@@ -1,6 +1,7 @@
 import re
+import unicodedata
 
-from services.common import CATALOGUE, MOST_PARTS, NOTES, SCENES, Facts
+from services.common import CATALOGUE, CITIES, MOST_PARTS, NOTES, SCENES, Facts
 from services.vehicles import YEARS, makers, recognize, related, show, spelled
 
 EMERGENCY = "Stop as safely as possible. Avoid further driving. If you are in immediate danger, call 911 in Canada as soon as it is safe to do so. Arrange roadside assistance or a tow."
@@ -90,6 +91,51 @@ def table(prices, danger, car, history):
     if not car and not (history and history[-1].waiting):
         return "ask"
     return "show"
+
+
+def plain(name):
+    """A city name without accents, dots, apostrophes or capitals."""
+    name = unicodedata.normalize("NFD", name.lower())
+    name = re.sub(r"[^a-z -]", "", name).replace("-", " ")
+    return " ".join(re.sub(r"\b(?:saint|ste?)\b", "st", name).split())
+
+
+TOWNS = {plain(name): city for city in CITIES for name in (city["name"], *city["also"])}
+TOWN = re.compile(
+    r"\b(" + "|".join(sorted(map(re.escape, TOWNS), key=len, reverse=True)) + r")\b"
+)
+
+
+def town(name):
+    """Our listings for this city, if we have it. A province may follow the name."""
+    return TOWNS.get(plain(name.split(",")[0]))
+
+
+def shop_plan(city, danger, history):
+    """Whether to "show" repair shops, "ask" for the city, "wait" for safety or None."""
+    if not city:
+        return None
+    if city.lower() == "ask":
+        return "ask"
+    if danger and not any(h.danger for h in history):
+        return "wait"
+    return "show"
+
+
+GARAGE = re.compile(
+    r"\b(?:find|need|know|recommend|nearest|closest|good|any|where)\b.*"
+    r"\b(?:mechanics?|garages?|repair shops?|shops?)\b|\b(?:mechanics?|garages?|shops?) (?:near|in|around)\b"
+)
+
+
+def wants_shop(text, history):
+    """The city for a repair shop, or "ask". Used only when the model is unavailable."""
+    city = TOWN.search(plain(text))
+    name = TOWNS[city[0]]["name"] if city else "ask"
+    if GARAGE.search(text.lower()):
+        return name
+    asked = history and history[-1].shops == "ask"
+    return name if asked and city else None
 
 
 def wants_prices(text, history):
