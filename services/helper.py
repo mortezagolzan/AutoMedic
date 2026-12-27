@@ -17,7 +17,7 @@ from services.common import authorized, trace
 
 
 def helper(key, card, request_type, work, registry):
-    """The ASGI app. `work` turns the request's data into the result."""
+    """The ASGI app. `work` turns the request's data and its owner into the result."""
     agent = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
     calls = TypeAdapter(request_type | Control)
 
@@ -58,7 +58,7 @@ def helper(key, card, request_type, work, registry):
         message = call.params.message
         wanted = message.parts[0].data
         try:
-            found = await work(wanted)
+            found = await work(wanted, owner)
         except (httpx.HTTPError, ValueError, TimeoutError, ExceptionGroup, McpError):
             return error(-32603, "Registry unavailable")
         # The same message always gets the same task.

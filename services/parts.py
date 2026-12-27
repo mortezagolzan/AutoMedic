@@ -72,7 +72,7 @@ def links(car, part):
     ]
 
 
-async def price(wanted):
+async def price(wanted, owner):
     started = time.monotonic()
     async with tools(
         os.environ["PARTS_URL"] + "/mcp", os.environ["OFFER_KEY"], {OFFER_TOOL}, 4

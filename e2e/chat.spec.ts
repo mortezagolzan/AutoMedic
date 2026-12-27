@@ -372,9 +372,18 @@ test("The page stays where the driver is reading while a reply arrives", async (
     const reply = page.locator("article").last();
     // A slow test machine may still be drawing the earlier view.
     await expect(reply.getByText(/word5 /)).toBeVisible({ timeout: 30_000 });
-    // The question has moved to the top by now. Nothing may move after that.
-    await page.waitForTimeout(700);
-    const at = await page.evaluate(() => scrollY);
+    // Let the question finish moving to the top. Nothing may move after that.
+    let at = -1;
+    await expect
+      .poll(
+        async () => {
+          const before = at;
+          at = await page.evaluate(() => scrollY);
+          return at === before;
+        },
+        { intervals: [400] },
+      )
+      .toBe(true);
     await expect(reply.getByText("When does it happen?")).toBeAttached();
     await expect(reply.locator("canvas")).toBeAttached({ timeout: 30_000 });
     await page.waitForTimeout(500);
@@ -585,3 +594,108 @@ for (const [name, where, expected] of [
       expect(text).toContain('"near":{"lat":43.601,"lon":-79.651}');
     }
   });
+
+test("A practice booking needs a review and a click, and can be cancelled", async ({
+  page,
+}, info) => {
+  const sent: string[] = [];
+  page.on("request", (r) => sent.push(r.url()));
+  await page.goto("./");
+  const input = page.getByRole("textbox", { name: "Message" });
+  await input.fill("I want to book an appointment");
+  await input.press("Enter");
+  const card = page.getByRole("region", { name: "Practice booking" });
+  await expect(page.getByText("Which city are you in?")).toBeVisible();
+  await expect(card).toHaveCount(0);
+  await input.fill("Toronto");
+  await input.press("Enter");
+  await expect(card.getByText("not a real appointment")).toBeVisible();
+  // Each project uses its own shop, so they never want the same time.
+  await card
+    .getByRole("button", { name: /\d km$/ })
+    .nth(info.project.name === "mobile" ? 1 : 0)
+    .click();
+  await card.locator(".days button").nth(2).click();
+  await expect(
+    card.getByRole("button", { name: "Choose a time" }),
+  ).toBeDisabled();
+  const slot = card.locator(".times button").first();
+  const time = (await slot.textContent())!;
+  const day = await card.locator('.days [aria-pressed="true"]').textContent();
+  await slot.click();
+  await expect(
+    card.getByRole("button", { name: "Choose a service" }),
+  ).toBeDisabled();
+  await card.getByLabel("Service").selectOption("Brake problem");
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  ).toBe(true);
+  await page.waitForTimeout(1300);
+  await card.screenshot({ path: `review/booking-${info.project.name}.png` });
+  await card.getByRole("button", { name: "Book", exact: true }).click();
+  await expect(card.getByRole("heading")).toHaveText(
+    "Check your practice booking",
+  );
+  await expect(card).toContainText("Brake problem");
+  expect(sent.some((s) => s.includes("/confirm"))).toBe(false);
+  await card.screenshot({
+    path: `review/booking-review-${info.project.name}.png`,
+  });
+  await card.getByRole("button", { name: "Confirm practice booking" }).click();
+  await expect(card.getByRole("heading")).toHaveText(
+    "✓ Practice booking confirmed",
+  );
+  await expect(card).toContainText("please do not go there");
+  await card.screenshot({
+    path: `review/booking-done-${info.project.name}.png`,
+  });
+
+  await card.getByRole("button", { name: "See other times" }).click();
+  await expect(card.getByText("Your practice bookings")).toBeVisible();
+  const same = card
+    .locator(".times button")
+    .filter({ hasText: new RegExp(`^${time}$`) });
+  await expect(card.locator('.days [aria-pressed="true"]')).toHaveText(day!);
+  await expect(same).toHaveCount(0);
+  await card.getByRole("button", { name: "Cancel booking" }).click();
+  await expect(card.getByRole("heading")).toHaveText(
+    "Cancel this practice booking?",
+  );
+  await card.getByRole("button", { name: "Yes, cancel it" }).click();
+  await expect(card.getByRole("heading")).toHaveText(
+    "Practice booking cancelled",
+  );
+  await card.getByRole("button", { name: "See other times" }).click();
+  await expect(same).toHaveCount(1);
+});
+
+test("The demo notice stays in sight above a long chat", async ({
+  page,
+}, info) => {
+  await page.goto("./");
+  const notice = page.getByRole("note").filter({ hasText: "Demo website" });
+  await expect(notice).toBeVisible();
+  await page.screenshot({ path: `review/notice-${info.project.name}.png` });
+  const input = page.getByRole("textbox", { name: "Message" });
+  for (const text of ["My car is overheating", "Where is the caliper?"]) {
+    await input.fill(text);
+    await input.press("Enter");
+    await expect(
+      page.locator("article").last().locator("section"),
+    ).toBeVisible();
+  }
+  await page.waitForTimeout(800);
+  await expect(notice).toBeInViewport({ ratio: 1 });
+  // The text fits, and the newest question is not hidden behind the top of the page.
+  expect(await notice.evaluate((n) => n.scrollHeight <= n.clientHeight)).toBe(
+    true,
+  );
+  const top = await page.locator(".driver").last().boundingBox();
+  const bar = await page.locator("header").boundingBox();
+  expect(top!.y).toBeGreaterThanOrEqual(bar!.y + bar!.height - 1);
+  await page.screenshot({
+    path: `review/notice-chat-${info.project.name}.png`,
+  });
+});

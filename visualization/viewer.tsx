@@ -64,7 +64,8 @@ export function SceneCard({ scene }: { scene: Scene }) {
     card.current = me;
     // Wake a little early, so that it is ready when it scrolls into view.
     const watch = new IntersectionObserver(
-      ([e]) => {
+      (changes) => {
+        const e = changes.at(-1)!;
         me.visible = e.isIntersecting;
         me.seen = performance.now();
         if (e.isIntersecting) setOn(true);

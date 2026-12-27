@@ -47,7 +47,7 @@ async def find(component):
     return scene
 
 
-async def view(wanted):
+async def view(wanted, owner):
     started = time.monotonic()
     scene = await find(wanted.component)
     # Only parts of the same assembly can be highlighted together.

@@ -40,6 +40,13 @@ SHOPS_SKILL = "find-shops"
 # The cities we list repair shops for. The shops themselves are in data/shops.json.
 CITIES = json.loads((ROOT / "data/cities.json").read_text())
 MOST_SHOPS = 6
+BOOK_SKILL = "practice-booking"
+TIMES_TOOL = "check_appointment_availability"
+REVIEW_TOOL = "review_appointment"
+BOOK_TOOL = "book_appointment"
+CANCEL_TOOL = "cancel_appointment"
+# Invented opening hours for practice bookings, and the reasons for a visit.
+CALENDAR = json.loads((ROOT / "data/calendar.json").read_text())
 MAP_SEARCH = "https://www.google.com/maps/search/?api=1&query="
 SEED = json.loads((ROOT / "data/bulletin.json").read_text())
 NOTES = {n["id"]: n for n in json.loads((ROOT / "data/notes.json").read_text())}
@@ -382,6 +389,151 @@ class Shops(Strict):
         return self
 
 
+Service = Literal[tuple(CALENDAR["services"])]
+ShopId = Annotated[str, Field(pattern=r"^(?:node|way|relation)/\d+$")]
+ShopName = Annotated[str, Field(min_length=2, max_length=80)]
+Zone = Literal[tuple(dict.fromkeys(CALENDAR["zones"].values()))]
+# UTC seconds.
+Instant = Annotated[int, Field(strict=True, gt=0, lt=2**33)]
+# "any", or the date the driver asked for.
+Day = Annotated[str, Field(pattern=r"^(?:any|\d{4}-\d{2}-\d{2})$")]
+
+
+class Visit(Strict):
+    """What the driver wants to book, as far as the chat says."""
+
+    day: Day = "any"
+    shop: ShopName | None = None
+    service: Service | None = None
+
+
+class Garage(Strict):
+    """A real shop with invented free times, soonest first."""
+
+    id: ShopId
+    name: ShopName
+    km: Annotated[float, Field(ge=0, le=50)]
+    times: list[Instant] = Field(max_length=200)
+
+
+class Booking(Strict):
+    """A practice booking. The shop never hears about it."""
+
+    id: UUID
+    shop: ShopId
+    name: ShopName
+    city: Name
+    zone: Zone
+    service: Service
+    starts: Instant
+    demo: Literal[True] = True
+
+
+class Times(Strict):
+    city: City
+    zone: Zone
+    measuredFrom: Literal["centre", "driver"]
+    garages: list[Garage] = Field(min_length=1, max_length=MOST_SHOPS + 1)
+    # The shop the driver named, or its name if it is not in our list.
+    picked: ShopId | None = None
+    unlisted: ShopName | None = None
+    # This chat's own bookings that are still ahead.
+    yours: list[Booking] = Field(default=[], max_length=5)
+    day: Day = "any"
+    service: Service | None = None
+    demo: Literal[True] = True
+
+
+NEEDED = {
+    "times": {"place"},
+    # The page asks again for the free times after a booking.
+    "refresh": {"shops"},
+    "review": {"shop", "service", "starts"},
+    "review-cancel": {"booking"},
+    "confirm": {"review"},
+    "cancel": {"review"},
+}
+
+
+class Appointment(Strict):
+    """One step of a practice booking, with exactly the fields that step needs."""
+
+    action: Literal[tuple(NEEDED)]
+    place: Place | None = None
+    # A shop the driver named, in their own words.
+    named: ShopName | None = None
+    shops: list[ShopId] | None = Field(
+        default=None, min_length=1, max_length=MOST_SHOPS + 1
+    )
+    shop: ShopId | None = None
+    service: Service | None = None
+    starts: Instant | None = None
+    booking: UUID | None = None
+    review: Annotated[
+        str, Field(max_length=1200, pattern=r"^[\w-]+\.[a-f0-9]{64}$")
+    ] | (None) = None
+
+    @model_validator(mode="after")
+    def exact(self):
+        given = {
+            k
+            for k in (
+                "place",
+                "shops",
+                "shop",
+                "service",
+                "starts",
+                "booking",
+                "review",
+            )
+            if getattr(self, k) is not None
+        }
+        if given != NEEDED[self.action] or (self.named and self.action != "times"):
+            raise ValueError("Unexpected fields")
+        return self
+
+
+class Owned(Appointment):
+    owner: Annotated[str, Field(pattern=r"^[a-f0-9]{64}$")]
+
+
+class Review(Strict):
+    """What the driver is about to agree to. The token fits only this."""
+
+    token: str
+    action: Literal["confirm", "cancel"]
+    booking: Booking
+    expires: int
+
+
+class Receipt(Strict):
+    action: Literal["confirm", "cancel"]
+    booking: Booking
+    demo: Literal[True] = True
+
+
+class Fresh(Strict):
+    times: dict[ShopId, list[Instant]]
+    yours: list[Booking] = Field(max_length=5)
+
+
+class Outcome(Strict):
+    """Exactly one of these."""
+
+    times: Times | None = None
+    # The shops' free times and this chat's bookings, after something changed.
+    fresh: Fresh | None = None
+    review: Review | None = None
+    receipt: Receipt | None = None
+    problem: Literal["taken", "expired", "limit", "unknown", "nowhere"] | None = None
+
+    @model_validator(mode="after")
+    def one(self):
+        if sum(v is not None for v in self.__dict__.values()) != 1:
+            raise ValueError("Expected one outcome")
+        return self
+
+
 class Step(Strict):
     """One stage of an answer, with nothing the driver wrote."""
 
@@ -410,6 +562,8 @@ class Line(Strict):
     waiting: bool = False
     # The city this message listed repair shops for, or "ask" if it asked for one.
     shops: City | None = None
+    # Set when this message opened the practice calendar, or asked for the city first.
+    book: Visit | None = None
 
 
 class Draft(Strict):
@@ -425,6 +579,8 @@ class Draft(Strict):
     prices: list[PartName] = Field(default=[], max_length=MOST_PARTS)
     # The driver's city if they want a repair shop, or "ask" if it is not known.
     shops: City | None = None
+    # Set when the driver wants to book.
+    book: Visit | None = None
 
 
 class Written(Draft):
@@ -446,6 +602,11 @@ class ShopsResult(Strict):
     steps: list[Step] = []
 
 
+class BookingResult(Strict):
+    outcome: Outcome
+    steps: list[Step] = []
+
+
 class Finding(Strict):
     steps: list[Step] = []
     written: Written | None = None
@@ -456,6 +617,7 @@ class Finding(Strict):
     componentIds: list[str]
     prices: list[PartName] = Field(default=[], max_length=MOST_PARTS)
     shops: City | None = None
+    book: Visit | None = None
     sources: list[Evidence] = Field(max_length=1)
     guidance: Note | None = None
     recalls: list[Recall] = Field(default=[], max_length=MOST_RECALLS)
@@ -512,6 +674,11 @@ class ShopsBlock(Strict):
     found: Shops
 
 
+class BookingBlock(Strict):
+    type: Literal["booking"] = "booking"
+    times: Times
+
+
 class Answer(Strict):
     turnId: UUID
     traceId: UUID = Field(default_factory=uuid4)
@@ -520,7 +687,14 @@ class Answer(Strict):
     # Set when an AI model wrote the text.
     model: str | None = None
     blocks: list[
-        Text | Source | RecallBlock | NoteBlock | SceneBlock | OffersBlock | ShopsBlock
+        Text
+        | Source
+        | RecallBlock
+        | NoteBlock
+        | SceneBlock
+        | OffersBlock
+        | ShopsBlock
+        | BookingBlock
     ] = Field(min_length=1)
     taskId: UUID | None = None
     # Set when the reply asks for the city, so the page can offer to find it.

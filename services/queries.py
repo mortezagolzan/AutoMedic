@@ -46,6 +46,29 @@ QUERIES = {
         """,
         "release": "UPDATE m1_sessions SET busy=NULL WHERE owner=? AND busy=? AND revision=?",
     },
+    "shops": {
+        # Always one row: every time that is taken, and this chat's own bookings.
+        "diary": """
+            SELECT (SELECT json_group_array(json_array(shop,starts)) FROM demo_bookings
+              WHERE cancelled IS NULL AND starts>unixepoch()) AS taken,
+            (SELECT json_group_array(json_object('id',id,'shop',shop,'service',service,'starts',starts))
+              FROM demo_bookings WHERE owner=? AND cancelled IS NULL AND starts>unixepoch()) AS yours
+        """,
+        "booking": "SELECT cancelled FROM demo_bookings WHERE id=? AND owner=?",
+        # The unique index decides who gets a time that two drivers want.
+        "book": """
+            INSERT INTO demo_bookings(id,owner,shop,service,starts,created)
+            SELECT ?,?,?,?,?,unixepoch()
+            WHERE (SELECT count(*) FROM demo_bookings WHERE created>unixepoch()-86400)<?
+            AND (SELECT count(*) FROM demo_bookings
+              WHERE owner=? AND cancelled IS NULL AND starts>unixepoch())<?
+            ON CONFLICT DO NOTHING RETURNING id
+        """,
+        "cancel": """
+            UPDATE demo_bookings SET cancelled=unixepoch()
+            WHERE id=? AND owner=? AND cancelled IS NULL RETURNING id
+        """,
+    },
     "diagnosis": {
         "message": """
             SELECT m.payload FROM m1_messages m JOIN m1_tasks t ON t.owner=m.owner AND t.id=m.task

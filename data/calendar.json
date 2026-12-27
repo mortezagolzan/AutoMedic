@@ -1,0 +1,43 @@
+{
+  "services": [
+    "Brake problem",
+    "Engine runs rough or shakes",
+    "Engine overheating",
+    "Warning light",
+    "Battery or starting problem",
+    "Smoke or burning smell",
+    "Fluid leak",
+    "Air conditioning or heating",
+    "Steering or suspension",
+    "Transmission or clutch",
+    "Exhaust problem",
+    "Tires or wheels",
+    "Electrical problem",
+    "Strange noise",
+    "Another problem",
+    "Oil change",
+    "General inspection"
+  ],
+  "hours": [
+    { "days": [0, 1, 2, 3, 4], "first": "08:30", "last": "16:30", "every": 60 },
+    { "days": [1, 2, 3, 4, 5], "first": "09:00", "last": "18:00", "every": 90 },
+    {
+      "days": [0, 1, 2, 3, 4, 5],
+      "first": "10:00",
+      "last": "15:00",
+      "every": 60
+    }
+  ],
+  "zones": {
+    "NL": "America/St_Johns",
+    "NS": "America/Halifax",
+    "NB": "America/Moncton",
+    "PE": "America/Halifax",
+    "QC": "America/Toronto",
+    "ON": "America/Toronto",
+    "MB": "America/Winnipeg",
+    "SK": "America/Regina",
+    "AB": "America/Edmonton",
+    "BC": "America/Vancouver"
+  }
+}

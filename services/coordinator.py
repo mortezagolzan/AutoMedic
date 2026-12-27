@@ -9,7 +9,7 @@ import secrets
 import time
 from collections.abc import Callable
 from contextlib import asynccontextmanager
-from typing import TypedDict
+from typing import Literal, TypedDict
 from uuid import UUID
 
 import httpx
@@ -20,12 +20,14 @@ from langgraph.graph import END, START, StateGraph
 from pydantic import ValidationError
 
 from services.a2a import (
+    BookingClient,
     CompleteTask,
     Control,
     DiagnosisClient,
     PartsClient,
     ShopsClient,
     VisualizationClient,
+    booking_message,
     parts_message,
     send_message,
     shops_message,
@@ -36,23 +38,36 @@ from services.common import (
     SCENES,
     TTL,
     Answer,
+    Appointment,
+    BookingBlock,
+    BookingResult,
     Facts,
     Line,
     NoteBlock,
     OffersBlock,
+    Place,
     RecallBlock,
     SceneBlock,
     ShopsBlock,
     Source,
     Text,
     Turn,
+    Visit,
     database,
     progress,
     step,
     trace,
     uid,
 )
-from services.policy import EMERGENCY, extract, missing, shop_plan, table, urgent
+from services.policy import (
+    EMERGENCY,
+    carried,
+    extract,
+    missing,
+    shop_plan,
+    table,
+    urgent,
+)
 from services.store import Store, StoreError
 from services.writer import private
 
@@ -62,6 +77,7 @@ agent = DiagnosisClient()
 viewer = VisualizationClient()
 seller = PartsClient()
 finder = ShopsClient()
+planner = BookingClient()
 # These three start last, so right after a start they may need a moment.
 STARTED = time.monotonic()
 WARMUP = float(os.environ.get("HELPER_WARMUP", "0"))
@@ -135,6 +151,8 @@ class State(TypedDict, total=False):
     shops: str | None
     view: tuple
     places: tuple
+    book: Visit | None
+    calendar: tuple
     offers: tuple
 
 
@@ -239,7 +257,7 @@ def shown(finding):
 async def diagnose(state: State):
     """Ask Diagnosis, then note which parts it wants shown and what each stage did."""
     started = time.monotonic()
-    answer, parts, prices, city, inner, written = await delegate(state)
+    answer, parts, prices, city, book, inner, written = await delegate(state)
     result = {
         "completed": "Answered",
         "partial": "Answered in part",
@@ -264,6 +282,7 @@ async def diagnose(state: State):
         prices, plan = [], None
     if plan == "ask" and not any(b.type == "question" for b in answer.blocks):
         answer.blocks.append(Text(type="question", text=missing(facts)))
+    book, city = carried(book, city, state["history"])
     where = shop_plan(city, danger, state["history"])
     if where == "wait" or (danger and not written):
         city = where = None
@@ -272,6 +291,8 @@ async def diagnose(state: State):
         answer.needs = "city"
     if where == "ask" and not any(b.type == "question" for b in answer.blocks):
         answer.blocks.append(Text(type="question", text="Which city are you in?"))
+    if not city:
+        book = None
     return {
         "answer": answer,
         "parts": parts,
@@ -279,6 +300,7 @@ async def diagnose(state: State):
         "prices": prices,
         "waiting": plan == "ask",
         "shops": city,
+        "book": book,
     }
 
 
@@ -360,12 +382,48 @@ async def locate(state: State):
     return {"places": places}
 
 
+async def schedule(state: State):
+    """The practice calendar. It only shows times: a click on the page does the rest."""
+    turn, book = state["turn"], state["book"]
+    asked = Appointment(
+        action="times",
+        place=Place(city=state["shops"], near=turn.near),
+        named=book.shop,
+    )
+
+    def block(found):
+        if found.outcome.problem == "nowhere":
+            text = f"I have no shops listed for {state['shops']}, so I cannot open the practice calendar there."
+            return Text(text=text), "No shops there"
+        times = found.outcome.times.model_copy(
+            update={"day": book.day, "service": book.service}
+        )
+        return BookingBlock(times=times), f"{len(times.garages)} shops"
+
+    calendar = await consult(
+        "Shops agent (A2A)",
+        planner,
+        state["owner"],
+        booking_message(turn.turnId, state["context"], asked),
+        block,
+    )
+    if not calendar[0]:
+        text = "The practice calendar is unavailable right now."
+        calendar = [Text(text=text)], calendar[1]
+    return {"calendar": calendar}
+
+
 def helpers_for(state: State):
     """The helpers this answer needs. They run at the same time."""
     wanted = [
         *(["visualization"] if state["parts"] else []),
         *(["parts"] if state["prices"] and not state["waiting"] else []),
-        *(["shops"] if state["shops"] not in (None, "ask") else []),
+        # The calendar lists the same shops, so one of the two is enough.
+        *(
+            ["booking" if state["book"] else "shops"]
+            if state["shops"] not in (None, "ask")
+            else []
+        ),
     ]
     return wanted or "compose"
 
@@ -378,7 +436,7 @@ def compose(state: State):
         len(answer.blocks),
     )
     for cards, steps in filter(
-        None, (state.get("view"), state.get("offers"), state.get("places"))
+        None, (state.get(k) for k in ("view", "offers", "places", "calendar"))
     ):
         answer.blocks[at:at] = cards
         at += len(cards)
@@ -388,7 +446,7 @@ def compose(state: State):
 
 async def delegate(state: State):
     """Diagnosis's answer, the parts to show, the parts to price, the city for a shop,
-    its own stages, and what the model wrote, if anything."""
+    the day for a booking, its own stages, and what the model wrote, if anything."""
     turn = state["turn"]
     rpc = send_message(
         turn.turnId,
@@ -409,6 +467,7 @@ async def delegate(state: State):
                     shown(f),
                     f.prices,
                     f.shops,
+                    f.book,
                     f.steps,
                     f.written,
                 )
@@ -433,6 +492,7 @@ async def delegate(state: State):
                 shown(f),
                 f.prices,
                 f.shops,
+                f.book,
                 f.steps,
                 None,
             )
@@ -448,6 +508,7 @@ async def delegate(state: State):
                 ),
                 [],
                 [],
+                None,
                 None,
                 [],
                 None,
@@ -467,6 +528,7 @@ async def delegate(state: State):
         [],
         [],
         None,
+        None,
         [],
         None,
     )
@@ -480,13 +542,15 @@ graph.add_edge("read", "diagnosis")
 graph.add_node("visualization", visualize)
 graph.add_node("parts", shop)
 graph.add_node("shops", locate)
+graph.add_node("booking", schedule)
 graph.add_node("compose", compose)
 graph.add_conditional_edges(
-    "diagnosis", helpers_for, ["visualization", "parts", "shops", "compose"]
+    "diagnosis", helpers_for, ["visualization", "parts", "shops", "booking", "compose"]
 )
 graph.add_edge("visualization", "compose")
 graph.add_edge("parts", "compose")
 graph.add_edge("shops", "compose")
+graph.add_edge("booking", "compose")
 graph.add_edge("compose", END)
 workflow = graph.compile()
 
@@ -579,8 +643,7 @@ async def get_task(task_id: UUID, request: Request):
     return {"status": result.status.state}
 
 
-@app.post("/v1/chat")
-async def chat(request: Request):
+async def read_body(request):
     if request.headers.get("content-type", "").split(";")[0] != "application/json":
         raise HTTPException(415)
     body = bytearray()
@@ -588,6 +651,39 @@ async def chat(request: Request):
         if len(body) + len(chunk) > 8192:
             raise HTTPException(413)
         body.extend(chunk)
+    return bytes(body)
+
+
+@app.post("/v1/appointments/{action}")
+async def appointment(
+    action: Literal["refresh", "review", "review-cancel", "confirm", "cancel"],
+    request: Request,
+):
+    """The page's own buttons. No chat message can reach this."""
+    body = await read_body(request)
+    row = await session(request)
+    budget(row["owner"] + "/booking", 20)
+    try:
+        asked = Appointment.model_validate({**json.loads(body), "action": action})
+    except (ValidationError, ValueError, TypeError):
+        raise HTTPException(400, "Invalid request") from None
+    try:
+        task = await planner.call(
+            row["owner"], booking_message(uid(), row["context"], asked)
+        )
+        found = task.artifacts[0].parts[0].data
+        if not isinstance(found, BookingResult):
+            raise TypeError("Unexpected result")
+    except (httpx.HTTPError, ValueError, TypeError, TimeoutError, AttributeError):
+        trace("booking", "unavailable")
+        raise HTTPException(503, "Booking unavailable") from None
+    outcome = found.outcome.model_dump(mode="json", exclude_none=True)
+    return JSONResponse(outcome, status_code=409 if found.outcome.problem else 200)
+
+
+@app.post("/v1/chat")
+async def chat(request: Request):
+    body = await read_body(request)
     try:
         turn = Turn.model_validate_json(body)
     except ValidationError:
@@ -639,6 +735,7 @@ async def chat(request: Request):
                     prices=result["prices"],
                     waiting=result["waiting"],
                     shops=result["shops"],
+                    book=result["book"],
                 ),
                 str(answer.taskId) if answer.taskId else None,
                 int(time.time()) + TTL,

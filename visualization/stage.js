@@ -244,8 +244,9 @@ export function createStage(
     if (!frame && !gone && onScreen && !document.hidden)
       frame = requestAnimationFrame(tick);
   }
-  const seen = new IntersectionObserver(([e]) => {
-    onScreen = e.isIntersecting;
+  const seen = new IntersectionObserver((changes) => {
+    // A slow page can report several changes at once. The last one is true now.
+    onScreen = changes.at(-1).isIntersecting;
     previous = performance.now();
     run();
   });

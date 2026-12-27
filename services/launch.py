@@ -15,6 +15,7 @@ from dotenv import load_dotenv
 
 from services.common import ROOT
 
+GROQ = ("GROQ_API_KEY", "GROQ_MODELS")
 # Settings that are not secret, so every service may read them.
 SETTINGS = ("SESSION_MINUTES", "CHAT_HISTORY", "WEB_PORT")
 
@@ -74,7 +75,7 @@ def stack(
     # Only Diagnosis receives the Groq key.
     writer = {k: v for k, v in (groq or {}).items() if v}
     if render:
-        writer = groq_settings()
+        writer = settings(GROQ)
     mode = "sqlite" if evidence_db is not None else "fixture"
     storage = {"EVIDENCE_DB": str(evidence_db)} if evidence_db is not None else {}
     workers = [
@@ -108,7 +109,7 @@ def stack(
             },
         ),
     ]
-    # These have no store and start last, so they never delay the chat.
+    # The first two have no store. All three start last, so they never delay the chat.
     viewer = (
         "visualization",
         ports[3],
@@ -146,7 +147,7 @@ def stack(
             raise RuntimeError("Expected Render and Workers HTTPS origins")
         if len(key) < 32:
             raise RuntimeError("Set a random D1 gateway secret")
-        for name, _, env in workers:
+        for name, _, env in (*workers, finder):
             env.update(
                 D1_GATEWAY_URL=url + "/",
                 D1_ROLE_KEY=hmac.digest(key.encode(), name.encode(), "sha256").hex(),
@@ -219,8 +220,8 @@ def stack(
                 job.wait()
 
 
-def groq_settings():
-    found = {k: os.getenv(k, "").strip() for k in ("GROQ_API_KEY", "GROQ_MODELS")}
+def settings(names):
+    found = {k: os.getenv(k, "").strip() for k in names}
     return {k: v for k, v in found.items() if v}
 
 
@@ -240,7 +241,7 @@ def main():
         test=test,
         fixed=True,
         evidence_db=None if test else os.getenv("EVIDENCE_DB") or None,
-        groq=None if test else groq_settings(),
+        groq=None if test else settings(GROQ),
     ) as config:
         print("Evidence source:", config["mode"], flush=True)
         env = {
