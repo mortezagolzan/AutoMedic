@@ -55,7 +55,7 @@ def test_only_diagnosis_gets_the_groq_key(monkeypatch):
     monkeypatch.setenv("CLOUDFLARE_API_TOKEN", "secret")
     monkeypatch.setenv("GROQ_API_KEY", "secret")
     monkeypatch.setenv("CHAT_HISTORY", "6")
-    with launch.stack(groq=launch.groq_settings()):
+    with launch.stack(groq=launch.settings(launch.GROQ)):
         pass
     assert len(started) == 6
     for name, env in started.items():

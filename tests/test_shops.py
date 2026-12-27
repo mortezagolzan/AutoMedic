@@ -25,8 +25,8 @@ from services.common import (
 )
 from services.coordinator import remember
 from services.launch import stack
+from services.listings import FILE, closest
 from services.policy import town, wants_shop
-from services.shops import FILE, closest
 from services.writer import RULES, parse
 from tests.test_recalls import ask, words
 from tests.test_writer import GOOD, running

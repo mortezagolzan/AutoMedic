@@ -9,20 +9,23 @@ import json
 import os
 import re
 import time
+from datetime import date
 
 import httpx
 
 from services.common import (
+    CALENDAR,
     CATALOGUE,
     CITIES,
     MOST_PARTS,
     SCENES,
     TLS,
     Draft,
+    Visit,
     Written,
     trace,
 )
-from services.policy import EMERGENCY, shop_plan, sold, table
+from services.policy import EMERGENCY, carried, shop_plan, sold, table, town
 
 URL = "https://api.groq.com/openai/v1/chat/completions"
 # Each model has its own free daily limit. The reply names the one that wrote it.
@@ -100,8 +103,21 @@ so never name, rate or recommend a shop. Say in one sentence that the shops belo
 that calling first is wise, then what to tell the shop about this problem. If the chat does not \
 say which city, write "SHOPS: ask", do not mention a list, and ask only which city they are in, \
 never for an address or postal code. The app lists shops in: @TOWNS. For any other place still \
-put it in SHOPS, and say you only have a map search for it. You cannot book. If the driver did not \
+put it in SHOPS, and say you only have a map search for it. If the driver did not \
 ask for a shop, SHOPS is none and you do not bring it up.
+
+Appointments
+When the driver wants to book, see free times, or check, change or cancel a booking, write in \
+BOOK three things with " | " between them: the date they mean as YYYY-MM-DD, worked out from \
+"today" in DATA, or any; the name of the shop they asked for, never a city, or any; and the service that fits the problem \
+described anywhere in this chat, or none if they described none. Services: @SERVICES. Example: \
+"BOOK: 2027-01-12 | any | Brake problem". Also put their city in SHOPS, or ask if the chat never \
+says it, and then ask only for the city and fill BOOK again when they answer. The app opens a \
+practice calendar under your reply with shops in that city, where the driver picks a shop and time \
+and confirms with a button. You do not see it, so never name a time or say that something is \
+free, booked or cancelled. Always start the reply by saying that this is only a \
+practice booking: the times are invented and the shop is not contacted, so a real appointment \
+needs a call. Then help with the problem as usual. Never ask for contact details. Otherwise BOOK is none.
 
 Safety
 - DANGER is your most important decision, and nothing else checks it. Judge what the driver \
@@ -154,11 +170,12 @@ Canada.
 
 Format
 Write exactly these parts, in this order, with nothing before or after them:
-DANGER: yes or no
+DANGER: yes or no. A noise alone, such as grinding brakes, is no
 SHOW: part names separated by commas, or none
 MISSING: the part you cannot show | your sentence about it, or none
 PRICES: part names separated by commas, or none
 SHOPS: a city, ask, or none
+BOOK: date | shop | service, or none
 the reply itself, on one or more lines
 QUESTION: the question, or none
 RECALLS: recall numbers separated by commas, or none"""
@@ -172,6 +189,7 @@ RULES = RULES.replace(
 RULES = RULES.replace("@PARTS", ", ".join(CATALOGUE)).replace(
     "@TOWNS", ", ".join(city["name"] for city in CITIES)
 )
+RULES = RULES.replace("@SERVICES", "; ".join(CALENDAR["services"]))
 # Groq cannot stream its strict JSON output, so the reply is labelled text checked here.
 LAYOUT = re.compile(
     r"\s*DANGER:[ \t]*(yes|no)\b[ \t.]*\n(.*?)"
@@ -186,6 +204,7 @@ MISSING = re.compile(
 SHOPS = re.compile(
     r"^[ \t]*SHOPS:[ \t]*([^\n]*)(?:\n|\Z)", re.IGNORECASE | re.MULTILINE
 )
+BOOK = re.compile(r"^[ \t]*BOOK:[ \t]*([^\n]*)(?:\n|\Z)", re.IGNORECASE | re.MULTILINE)
 PRICES = re.compile(
     r"^[ \t]*PRICES:[ \t]*([^\n]*)(?:\n|\Z)", re.IGNORECASE | re.MULTILINE
 )
@@ -200,6 +219,11 @@ LISTED = re.compile(
     r"|\bbelow\b[^.!?]*\b(?:shops?|garages?|mechanics?|list)\b",
     re.IGNORECASE,
 )
+TIMES = re.compile(
+    r"\b(?:times?|calendar|garages?|booking|appointments?)\b[^.!?]*\bbelow\b"
+    r"|\bbelow\b[^.!?]*\b(?:times?|calendar|garages?|booking|appointments?)\b",
+    re.IGNORECASE,
+)
 PROMISE = re.compile(
     r"\b(?:prices?|table|offers?|links)\b[^.!?]*\bbelow\b"
     r"|\bbelow\b[^.!?]*\b(?:prices?|table|offers?|links)\b",
@@ -211,7 +235,7 @@ UNFINISHED = re.compile(
     r"\s*DANGER:[ \t]*(yes|no)\b[ \t.]*\n(.*)", re.IGNORECASE | re.DOTALL
 )
 LABEL = re.compile(
-    r"\n\s*(?:QUESTION|RECALLS|SHOW|MISSING|PRICES|SHOPS):", re.IGNORECASE
+    r"\n\s*(?:QUESTION|RECALLS|SHOW|MISSING|PRICES|SHOPS|BOOK):", re.IGNORECASE
 )
 EMPTY = ("", "none", "null", "n/a")
 SHORTEST = 60
@@ -232,6 +256,8 @@ FORBIDDEN = re.compile(
     r"|\b(?:get|crawl|look) under(?:neath)? (?:the|your) car"
     r"|\b(?:feel|touch)(?:ing)? (?:the |a |your )?(?:[\w/-]+ ){0,3}"
     r"(?:pulley|belt|fan|compressor|engine|exhaust|manifold|hoses?|radiator|condenser)\b"
+    # Only the driver's own click books anything.
+    r"|\b(?:i(?:'ve| have)?|you(?:'re| are)|(?:has|have) been) (?:just |now |all )?(?:booked|reserved)\b"
     r"|\bdefinitely\b|\b(?:your|the) (?:problem|cause) is\b",
     re.IGNORECASE,
 )
@@ -287,7 +313,7 @@ WARNED = """
 
 REMINDER: The driver has already seen the warning. DANGER is no, unless their next message itself \
 reports a new danger or says it is getting worse. Naming a city or car, or asking about a price, \
-shop or part, is always DANGER: no."""
+shop, booking or part, is always DANGER: no."""
 DRIVE_REMINDER = """
 
 REMINDER: The driver asks about driving. Answer that first: you cannot judge it from a \
@@ -368,6 +394,7 @@ def honest(reply, content, danger, data, history):
     car = data.get("vehicle", {})
     known = all(car.get(k) for k in ("year", "make", "model"))
     plan = table(prices, danger, known, history)
+    book, city = carried(booked(content), city, history)
     where = shop_plan(city, danger, history)
     if plan != "show" or not any(map(sold, prices)):
         # "The shops below" is about the other list.
@@ -380,7 +407,13 @@ def honest(reply, content, danger, data, history):
             "show": "I have no example prices for this part, but the store links below can help.",
         }
         reply = replaced(reply, pattern, instead.get(plan, ""))
-    if where != "show":
+    if book and where != "show":
+        instead = {
+            "wait": "Get safe first. Booking can wait.",
+            "ask": "I can open the practice calendar once I know your city.",
+        }
+        reply = replaced(reply, TIMES, instead[where])
+    elif where != "show":
         instead = {
             "wait": "Get safe first. A tow truck can take the car to a shop.",
             "ask": "I can list repair shops once I know your city.",
@@ -451,7 +484,7 @@ def repeats(content, history):
 
 def bodied(content):
     """The reply without the lines that are only for the app."""
-    for line in (SHOW, MISSING, PRICES, SHOPS):
+    for line in (SHOW, MISSING, PRICES, SHOPS, BOOK):
         content = line.sub("", content)
     return content
 
@@ -471,6 +504,25 @@ def place(content):
     if name.lower() in EMPTY or not re.fullmatch(r"[^\W\d_][\w .,'’-]{1,59}", name):
         return None
     return "ask" if name.lower() == "ask" else name
+
+
+def booked(content):
+    """What the driver wants to book, or None. Anything we do not know is left open."""
+    parts = " ".join(BOOK.findall(content)).split("|")
+    day, shop, service = [p.strip(' ."') for p in (*parts, "", "")][:3]
+    if day.lower() in EMPTY and shop.lower() in (*EMPTY, "any"):
+        return None
+    try:
+        day = date.fromisoformat(day).isoformat()
+    except ValueError:
+        day = "any"
+    services = {s.lower(): s for s in CALENDAR["services"]}
+    # The model sometimes puts the city here.
+    named = shop.lower() not in (*EMPTY, "any") and 2 <= len(shop) <= 80
+    named = named and not town(shop)
+    return Visit(
+        day=day, shop=shop if named else None, service=services.get(service.lower())
+    )
 
 
 def absent(content):
@@ -523,6 +575,7 @@ def parse(content):
         missing=missing,
         prices=priced(content),
         shops=place(content),
+        book=booked(content),
     )
 
 
@@ -558,7 +611,10 @@ def prompt(text, history, data):
             missing = h.missing or "none"
             prices = ", ".join(h.prices) or "none"
             shops = h.shops or "none"
-            said = f"DANGER: {danger}\nSHOW: {show}\nMISSING: {missing}\nPRICES: {prices}\nSHOPS: {shops}\n{h.text}\nQUESTION: none\nRECALLS: none"
+            book = "none"
+            if h.book:
+                book = f"{h.book.day} | {h.book.shop or 'any'} | {h.book.service or 'none'}"
+            said = f"DANGER: {danger}\nSHOW: {show}\nMISSING: {missing}\nPRICES: {prices}\nSHOPS: {shops}\nBOOK: {book}\n{h.text}\nQUESTION: none\nRECALLS: none"
             lines.append({"role": "assistant", "content": said})
     facts = json.dumps(data, ensure_ascii=False, separators=(",", ":"))
     note = "DATA for the next message:\n" + facts + ONLY_SAID

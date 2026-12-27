@@ -71,7 +71,16 @@ Ask **Can you find me a mechanic?** The chat asks for the city, or uses the one 
 - **Location is optional.** When the city is missing, the browser asks to share the location. The page rounds it to about 100 m and sends it only to our own server, which uses it once to sort the shops. It is not stored, written to a log or given to the AI. A driver who says no types the city.
 - The AI names only the city. The [Shops agent](services/shops.py) and our code build the list, and the AI never sees it. The first time a message describes danger, no list is shown.
 
-There are no appointments yet, and a listing does not mean that a shop is open.
+A listing does not mean that a shop is open.
+
+## Practice bookings
+
+Ask **Can you book me at a shop in Toronto on Tuesday?** A calendar opens in the chat with the closest shops, or the one the driver named. The driver picks a time, checks the details and confirms.
+
+- **Nothing here is a real appointment.** The shop names are real, but the times are invented and no shop is ever contacted. The card says so at every step.
+- **Only a click books.** The AI can open the calendar and suggest the service that fits the problem. It cannot see times, book or cancel. Each change first gets a signed review that fits one chat and one action, lasts 10 minutes and works once.
+- **A time can be taken only once.** The database decides if two drivers want the same one. A chat can hold two bookings, and the demo accepts 60 a day.
+- **No contact details are asked for.** A booking holds the shop, time, service and a hash of the chat. It is deleted a day after the time has passed.
 
 ## How replies are written
 
@@ -101,6 +110,7 @@ React + TypeScript → POST /v1/chat → Python coordinator (FastAPI + LangGraph
                                         └─ A2A 1.0 JSON-RPC → Shops agent
                                                                   ↓ Streamable HTTP MCP
                                                               Map listings → real repair shops
+                                                              Demo calendar → practice bookings
 ```
 
 - The coordinator puts safety first in every answer. If the model reports danger, the warning comes before everything else. This judgement has limited testing and requires professional review before wider use.
@@ -111,7 +121,7 @@ React + TypeScript → POST /v1/chat → Python coordinator (FastAPI + LangGraph
 - Six Python services talk over loopback. Each pair uses its own credential. The browser holds the session bearer in memory, so reloading the page starts a new chat.
 - Sessions and tasks expire after 30 minutes without a completed turn. On Render they live in Cloudflare D1, so a chat continues after the service restarts, and **Reset chat** deletes them. Elsewhere they live in memory and a restart clears them.
 - The [Render deployment](infra/render/README.md) serves the React build and all six services from one container. Only the coordinator is public. A small Cloudflare Worker accepts a fixed list of database operations, so Render holds no Cloudflare account token.
-- Real prices, bookings and external outreach are not included yet.
+- Real prices, real appointments and external outreach are not included.
 
 ## Review in GitHub Actions
 
@@ -119,22 +129,23 @@ Open [M1 runs](https://github.com/mortezagolzan/AutoMedic/actions/workflows/m1.y
 
 Download **m1-review** within three days for two screenshots and redacted traces. A01 records discovery, MCP initialization, tool discovery, the tool result and the completed A2A response. A04 should contain an urgent safety event. A05 should show a failed task. Each acceptance case runs against both an in-memory fixture and a read-only database built from the [SQLite migration](data/knowledge.sql).
 
-| Case | Required outcome                                                |
-| ---- | --------------------------------------------------------------- |
-| A01  | Conditional US citation, exact page and Canadian uncertainty    |
-| A02  | One engine question, same task, preserved code and year         |
-| A03  | No matching evidence for the wrong engine                       |
-| A04  | Braking warning in place of any other answer                    |
-| A05  | Missing Knowledge binding, no fabricated answer                 |
-| A06  | Deny cross-session task access through both APIs                |
-| A07  | Repeatable recall import, model-level scope, external VIN check |
-| A11  | One helper fails, the rest of the answer still arrives          |
-| A12  | Caliper view, caliper stays still while wheel and disc turn     |
-| A13  | Spark plug view under the coil, generic parts only              |
-| A14  | Comparable offers ranked by price, unknown shipping stays so    |
-| A16  | Real, dated and credited shops, city never guessed              |
+| Case    | Required outcome                                                             |
+| ------- | ---------------------------------------------------------------------------- |
+| A01     | Conditional US citation, exact page and Canadian uncertainty                 |
+| A02     | One engine question, same task, preserved code and year                      |
+| A03     | No matching evidence for the wrong engine                                    |
+| A04     | Braking warning in place of any other answer                                 |
+| A05     | Missing Knowledge binding, no fabricated answer                              |
+| A06     | Deny cross-session task access through both APIs                             |
+| A07     | Repeatable recall import, model-level scope, external VIN check              |
+| A11     | One helper fails, the rest of the answer still arrives                       |
+| A12     | Caliper view, caliper stays still while wheel and disc turn                  |
+| A13     | Spark plug view under the coil, generic parts only                           |
+| A14     | Comparable offers ranked by price, unknown shipping stays so                 |
+| A16     | Real, dated and credited shops, city never guessed                           |
+| A17-A20 | Local times, one booking per click, one winner per time, reviewed cancelling |
 
-[Case definitions](tests/cases.json) · [Executable tests](tests/test_acceptance.py) · [3D view tests](tests/test_visualization.py) · [Price tests](tests/test_parts.py) · [Shop tests](tests/test_shops.py) · [Browser scenarios](e2e)
+[Case definitions](tests/cases.json) · [Executable tests](tests/test_acceptance.py) · [3D view tests](tests/test_visualization.py) · [Price tests](tests/test_parts.py) · [Shop tests](tests/test_shops.py) · [Booking tests](tests/test_bookings.py) · [Browser scenarios](e2e)
 
 ## Optional local demo
 

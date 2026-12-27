@@ -37,12 +37,20 @@ GOOD = {
 
 
 def labelled(
-    reply, question, recalls, danger, show=(), missing=None, prices=(), shops=None
+    reply,
+    question,
+    recalls,
+    danger,
+    show=(),
+    missing=None,
+    prices=(),
+    shops=None,
+    book=None,
 ):
     return (
         f"DANGER: {'yes' if danger else 'no'}\nSHOW: {', '.join(show) or 'none'}\n"
         f"MISSING: {missing or 'none'}\nPRICES: {', '.join(prices) or 'none'}\n"
-        f"SHOPS: {shops or 'none'}\n"
+        f"SHOPS: {shops or 'none'}\nBOOK: {book or 'none'}\n"
         f"{reply}\n"
         f"QUESTION: {question or 'none'}\nRECALLS: {', '.join(recalls) or 'none'}"
     )

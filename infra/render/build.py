@@ -16,5 +16,6 @@ dist.mkdir(exist_ok=True)
     .read_text()
     .split("CREATE TABLE IF NOT EXISTS budget_counters")[0]
     + Path("data/diagnosis.sql").read_text()
+    + Path("data/bookings.sql").read_text()
     + (root / "session.sql").read_text()
 )

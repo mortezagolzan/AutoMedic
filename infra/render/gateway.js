@@ -53,6 +53,9 @@ export default {
     await env.DB.batch([
       env.DB.prepare("DELETE FROM m1_sessions WHERE expires <= unixepoch()"),
       env.DB.prepare("DELETE FROM m1_tasks WHERE expires <= unixepoch()"),
+      env.DB.prepare(
+        "DELETE FROM demo_bookings WHERE starts <= unixepoch() - 86400",
+      ),
     ]);
   },
 };

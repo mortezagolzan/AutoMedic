@@ -21,6 +21,9 @@
   --fill: #f4f4f4;
   --accent: #0b5f4c;
   --bar: 56px;
+  --notice: 32px;
+  --pink: #fbd5e3;
+  --on-pink: #6b1236;
 }
 :root[data-theme="dark"] {
   color-scheme: dark;
@@ -44,6 +47,8 @@
   --line: #3d3d3d;
   --fill: #303030;
   --accent: #8fd6c0;
+  --pink: #5a1f38;
+  --on-pink: #ffd9e6;
 }
 * {
   box-sizing: border-box;
@@ -97,9 +102,25 @@ button:disabled {
   stroke-linejoin: round;
 }
 
+.notice {
+  position: sticky;
+  z-index: 6;
+  top: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: var(--notice);
+  margin: 0;
+  padding: 0 16px;
+  background: var(--pink);
+  color: var(--on-pink);
+  font-size: 13px;
+  line-height: 1.35;
+  text-align: center;
+}
 header {
   position: sticky;
-  top: 0;
+  top: var(--notice);
   z-index: 3;
   height: var(--bar);
   padding: 0 16px;
@@ -144,7 +165,7 @@ header {
 
 main {
   width: min(768px, 100%);
-  min-height: calc(100dvh - var(--bar));
+  min-height: calc(100dvh - var(--notice) - var(--bar));
   margin: auto;
   padding: 0 16px;
   display: flex;
@@ -191,11 +212,11 @@ h1 {
 
 article {
   padding: 12px 0 20px;
-  scroll-margin-top: var(--bar);
+  scroll-margin-top: calc(var(--notice) + var(--bar));
 }
 /* Room below the newest message, so that it can sit at the top while the reply grows. */
 article:last-of-type {
-  min-height: calc(100dvh - var(--bar) - 90px);
+  min-height: calc(100dvh - var(--notice) - var(--bar) - 90px);
 }
 .driver {
   width: fit-content;
@@ -267,7 +288,7 @@ footer {
   position: static;
   margin-top: 0;
 }
-form {
+footer form {
   display: flex;
   align-items: flex-end;
   gap: 8px;
@@ -277,7 +298,7 @@ form {
   background: var(--raised);
   box-shadow: 0 4px 16px #0000000d;
 }
-form:focus-within {
+footer form:focus-within {
   border-color: var(--edge-focus);
 }
 textarea {
@@ -528,6 +549,150 @@ a.source:hover {
 .credit a {
   color: inherit;
 }
+/* Practice bookings share the frame of the price and shop tables. */
+.booking .part {
+  padding: 14px 16px;
+  border-top: 1px solid var(--line);
+}
+.booking fieldset {
+  min-width: 0;
+  margin: 0 0 16px;
+  padding: 0;
+  border: 0;
+}
+.booking legend,
+.booking .field > span {
+  display: block;
+  padding: 0 0 6px;
+  font-size: 14px;
+  color: var(--soft);
+}
+.booking .choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.booking .days {
+  flex-wrap: nowrap;
+  padding-bottom: 6px;
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+.booking .times {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+}
+.booking button {
+  padding: 7px 14px;
+  border: 1px solid var(--edge);
+  border-radius: 999px;
+  background: none;
+  color: var(--ink);
+  font-size: 14px;
+  white-space: nowrap;
+}
+.booking .choices button {
+  max-width: 100%;
+  white-space: normal;
+  text-align: left;
+}
+.booking .times button {
+  text-align: center;
+}
+.booking button small {
+  color: var(--soft);
+  white-space: nowrap;
+}
+.booking button:hover:not(:disabled, [aria-pressed="true"]) {
+  background: var(--hover);
+}
+.booking button:disabled {
+  opacity: 0.5;
+}
+.booking button[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: var(--chosen);
+}
+.booking .days button {
+  flex: none;
+  border-radius: 12px;
+  line-height: 1.35;
+}
+.booking .days b {
+  display: block;
+}
+.booking .field {
+  display: block;
+  margin-bottom: 14px;
+}
+.booking select {
+  width: 100%;
+  padding: 9px 12px;
+  border: 1px solid var(--edge);
+  border-radius: 10px;
+  background: var(--page);
+  color: var(--ink);
+  font: inherit;
+  /* Smaller text would make a phone zoom in. */
+  font-size: 16px;
+}
+.booking button.main {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: var(--page);
+}
+.booking button.main:hover:not(:disabled) {
+  background: var(--ink);
+  opacity: 0.88;
+}
+.booking h3 {
+  margin: 0 0 8px;
+  font-size: 16px;
+  line-height: 1.4;
+}
+.booking h3:focus {
+  outline: none;
+}
+.booking dl {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 4px 16px;
+  margin: 0 0 14px;
+  font-size: 15px;
+}
+.booking dt {
+  color: var(--soft);
+}
+.booking dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.booking .hint {
+  margin-bottom: 12px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--soft);
+}
+.booking [role="status"]:not(:empty) {
+  padding: 0 16px 14px;
+  font-size: 14px;
+}
+.booking .mine {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  font-size: 15px;
+}
+.booking .mine + .mine {
+  margin-top: 10px;
+}
+.booking .mine span {
+  display: block;
+  font-size: 13px;
+  color: var(--soft);
+}
 summary {
   width: fit-content;
   cursor: pointer;
@@ -684,6 +849,11 @@ summary {
   margin: 0 0 6px;
 }
 
+@media (max-width: 640px) {
+  :root {
+    --notice: 48px;
+  }
+}
 @media (max-width: 500px) {
   .prices table {
     font-size: 14px;

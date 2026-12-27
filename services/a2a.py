@@ -13,6 +13,7 @@ import httpx
 from pydantic import Field, TypeAdapter
 
 from services.common import (
+    BOOK_SKILL,
     HISTORY,
     MOST_PARTS,
     PARTS_SKILL,
@@ -20,6 +21,8 @@ from services.common import (
     SHOW_SKILL,
     SKILL,
     TLS,
+    Appointment,
+    BookingResult,
     Component,
     Facts,
     Finding,
@@ -41,7 +44,7 @@ PARTS_URL = os.environ.get("PARTS_URL", "http://127.0.0.1:8794")
 SHOPS_URL = os.environ.get("SHOPS_URL", "http://127.0.0.1:8795")
 CARD = {
     "name": "Diagnosis",
-    "version": "1.7.0",
+    "version": "1.8.0",
     "description": "Check conditional bulletin evidence and model-level recalls",
     "supportedInterfaces": [
         {"url": URL + "/a2a", "protocolBinding": "JSONRPC", "protocolVersion": "1.0"}
@@ -112,6 +115,7 @@ PARTS_CARD = {
 
 SHOPS_CARD = PARTS_CARD | {
     "name": "Shops",
+    "version": "1.1.0",
     "description": "List repair shops in a city from public map data",
     "supportedInterfaces": [
         {
@@ -126,7 +130,13 @@ SHOPS_CARD = PARTS_CARD | {
             "name": "Find repair shops",
             "description": "List shops near a city centre, closest first",
             "tags": ["repair", "shops", "canada"],
-        }
+        },
+        {
+            "id": BOOK_SKILL,
+            "name": "Practice booking",
+            "description": "Book or cancel a time at a made-up garage, for the demo only",
+            "tags": ["booking", "demo"],
+        },
     ],
 }
 
@@ -185,8 +195,13 @@ class ShopsData(Strict):
     place: Place
 
 
+class BookingData(Strict):
+    skill: Literal["practice-booking"]
+    appointment: Appointment
+
+
 class ShopsPart(Strict):
-    data: ShopsData
+    data: ShopsData | BookingData
 
 
 class ShopsMessage(Message):
@@ -239,7 +254,7 @@ class Compare(RPC):
     params: PartsParams
 
 
-class FindShops(RPC):
+class AskShops(RPC):
     method: Literal["SendMessage"]
     params: ShopsParams
 
@@ -265,7 +280,7 @@ class Notice(Strict):
 
 
 class ResultPart(Strict):
-    data: Finding | SceneResult | PartsResult | ShopsResult
+    data: Finding | SceneResult | PartsResult | ShopsResult | BookingResult
 
 
 class Artifact(Strict):
@@ -361,8 +376,13 @@ def parts_message(turn, context, parts, facts):
 
 def shops_message(turn, context, city, near=None):
     return message(
-        FindShops, turn, context, {"place": Place(city=city, near=near).model_dump()}
+        AskShops, turn, context, {"place": Place(city=city, near=near).model_dump()}
     )
+
+
+def booking_message(turn, context, appointment):
+    data = {"skill": BOOK_SKILL, "appointment": appointment.model_dump()}
+    return message(AskShops, turn, context, data)
 
 
 class AgentClient:
@@ -373,7 +393,7 @@ class AgentClient:
         self.revision = None
 
     async def call(
-        self, owner, request: Send | Show | Compare | FindShops | Control, emit=None
+        self, owner, request: Send | Show | Compare | AskShops | Control, emit=None
     ):
         """Return the task. `emit` receives the text of each update of a stream."""
         headers = {
@@ -457,3 +477,10 @@ class PartsClient(AgentClient):
 class ShopsClient(AgentClient):
     def __init__(self):
         super().__init__(SHOPS_URL, "SHOPS_KEY", SHOPS_CARD, 6)
+
+
+class BookingClient(AgentClient):
+    """The Shops agent again, with time to save a booking."""
+
+    def __init__(self):
+        super().__init__(SHOPS_URL, "SHOPS_KEY", SHOPS_CARD, 14)

@@ -5,6 +5,8 @@ import os
 import re
 import time
 from contextlib import suppress
+from datetime import datetime
+from zoneinfo import ZoneInfo
 
 import httpx
 from fastapi import FastAPI, HTTPException, Request
@@ -31,7 +33,16 @@ from services.common import (
     uid,
 )
 from services.mcp import tools
-from services.policy import missing, named, part, problem, wants_prices, wants_shop
+from services.policy import (
+    missing,
+    named,
+    named_town,
+    part,
+    problem,
+    wants_prices,
+    wants_shop,
+    wants_times,
+)
 from services.store import Store, StoreError
 from services.vehicles import models, recognize, related, vin_check
 from services.writer import write
@@ -48,6 +59,8 @@ async def unavailable(request, exc):
     return JSONResponse({"detail": "Storage unavailable"}, status_code=503)
 
 
+# Late evening in Newfoundland is still the same day in most of Canada.
+TODAY = ZoneInfo("America/Toronto")
 FIRST_RECALL_YEAR = 2008
 COMMERCE = re.compile(
     r"\b(?:prices?|how much|shop|booking|buy|costs?|parts?)\b", re.IGNORECASE
@@ -196,7 +209,7 @@ def general(text, facts, finding, asking):
         if not asking and not gap and COMMERCE.search(text):
             finding["mechanicQuestion"] = ""
             finding["unknowns"] = [
-                "Name the part you want to buy, and I can show example prices and links to stores. Ask for a mechanic and your city to see repair shops. Appointments are not available in this demo."
+                "Name the part you want to buy, and I can show example prices and links to stores. Ask for a mechanic and your city to see repair shops. Ask for an appointment to try a practice booking."
             ]
         elif not asking and not gap and (component := named(text)):
             finding["mechanicQuestion"] = ""
@@ -229,6 +242,7 @@ def evidence(facts, history, recall, source, found):
             if k in ("year", "make", "model", "engine", "code")
         },
         "recallsAsked": facts.recalls,
+        "today": f"{datetime.now(TODAY):%A %Y-%m-%d}",
     }
     if facts.recalls and not (facts.year and facts.make and facts.model):
         data["missing"] = missing(facts)
@@ -314,6 +328,7 @@ async def converse(asked, recall, source, found, steps, emit=None):
         "componentIds": written.show,
         "prices": written.prices,
         "shops": written.shops,
+        "book": written.book and written.book.model_dump(),
         "notes": notes,
         "recalls": [r.model_dump() for r in cards],
         "sources": [source.model_dump()] if source and facts.engine else [],
@@ -435,6 +450,20 @@ async def assess(msg, emit=None):
         finding["prices"] = prices
         finding["unknowns"] = [
             f"I can compare example prices and link to real stores for: {', '.join(prices)}."
+        ]
+    elif (
+        not finding["sources"]
+        and not asking
+        and (day := wants_times(msg.parts[0].data.text))
+    ):
+        finding.pop("guidance", None)
+        finding["mechanicQuestion"] = ""
+        finding["componentIds"] = []
+        finding["book"] = day.model_dump()
+        if city := named_town(msg.parts[0].data.text):
+            finding["shops"] = city
+        finding["unknowns"] = [
+            "I cannot book for real, but you can try a practice booking. The shops never hear about it."
         ]
     elif (
         not finding["sources"]

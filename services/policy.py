@@ -1,7 +1,7 @@
 import re
 import unicodedata
 
-from services.common import CATALOGUE, CITIES, MOST_PARTS, NOTES, SCENES, Facts
+from services.common import CATALOGUE, CITIES, MOST_PARTS, NOTES, SCENES, Facts, Visit
 from services.vehicles import YEARS, makers, recognize, related, show, spelled
 
 EMERGENCY = "Stop as safely as possible. Avoid further driving. If you are in immediate danger, call 911 in Canada as soon as it is safe to do so. Arrange roadside assistance or a tow."
@@ -84,8 +84,7 @@ def table(prices, danger, car, history):
     """What to do about prices: "show" them, "ask" for the car, "wait" for safety or None."""
     if not prices:
         return None
-    # A first warning stands alone. A driver who was warned before may still ask.
-    if danger and not any(h.danger for h in history):
+    if early(danger, history):
         return "wait"
     # Parts depend on the car, so ask for it first. Asking once is enough.
     if not car and not (history and history[-1].waiting):
@@ -117,9 +116,40 @@ def shop_plan(city, danger, history):
         return None
     if city.lower() == "ask":
         return "ask"
-    if danger and not any(h.danger for h in history):
+    if early(danger, history):
         return "wait"
     return "show"
+
+
+def early(danger, history):
+    """A first warning stands alone. A driver who was warned before may still ask."""
+    return danger and not any(h.danger for h in history)
+
+
+BOOKING = re.compile(r"\b(?:book(?:ing)?|appointments?|reserve)\b", re.IGNORECASE)
+
+
+def wants_times(text):
+    """Used only when the model is unavailable."""
+    return Visit() if BOOKING.search(text) else None
+
+
+def carried(book, city, history):
+    """The booking and its city. An answer to "which city?" goes on with the booking, and
+    a city the driver already gave is not asked for again."""
+    last = history[-1] if history else None
+    if (
+        not book
+        and last
+        and last.book
+        and last.shops == "ask"
+        and city not in (None, "ask")
+    ):
+        book = last.book
+    if book and city in (None, "ask"):
+        known = [h.shops for h in history if h.shops not in (None, "ask")]
+        city = known[-1] if known else "ask"
+    return book, city
 
 
 GARAGE = re.compile(
@@ -128,10 +158,15 @@ GARAGE = re.compile(
 )
 
 
+def named_town(text):
+    city = TOWN.search(plain(text))
+    return TOWNS[city[0]]["name"] if city else None
+
+
 def wants_shop(text, history):
     """The city for a repair shop, or "ask". Used only when the model is unavailable."""
-    city = TOWN.search(plain(text))
-    name = TOWNS[city[0]]["name"] if city else "ask"
+    city = named_town(text)
+    name = city or "ask"
     if GARAGE.search(text.lower()):
         return name
     asked = history and history[-1].shops == "ask"

@@ -1,8 +1,14 @@
 import { createRoot } from "react-dom/client";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { answer, draft as part, type Answer } from "../../packages/contracts";
+import {
+  answer,
+  draft as part,
+  outcome,
+  type Answer,
+} from "../../packages/contracts";
 import { urgent, emergency } from "../../packages/policy";
 import { Icon, SceneCard } from "../../visualization/viewer";
+import { BookingCard } from "./booking";
 import { findSpot, type Spot } from "./locate";
 import { PriceCard } from "./prices";
 import { ShopCard } from "./shops";
@@ -189,10 +195,12 @@ function Chat() {
   // Offer a way down when the end of a long chat is out of sight.
   useEffect(() => {
     const seen = new IntersectionObserver(
-      ([e]) =>
+      (changes) => {
+        const e = changes.at(-1)!;
         setBelow(
           !e.isIntersecting && e.boundingClientRect.top > innerHeight / 2,
-        ),
+        );
+      },
       { rootMargin: "0px 0px -60px 0px" },
     );
     if (end.current) seen.observe(end.current);
@@ -368,8 +376,30 @@ function Chat() {
       refocus();
     }
   }
+  /** One press of a button on the practice calendar. */
+  async function appointment(action: string, fields: object) {
+    const r = await fetch(`${api}/v1/appointments/${action}`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: "Bearer " + token.current,
+      },
+      body: JSON.stringify(fields),
+      signal: patience(20000),
+    });
+    if (r.status === 401) throw Error("expired");
+    // 409 explains why the step was refused.
+    if (!r.ok && r.status !== 409) throw Error();
+    return outcome.parse(await r.json());
+  }
   return (
     <>
+      <p className="notice" role="note">
+        <span>
+          <b>Demo website.</b> Advice, prices and booking times can be wrong or
+          invented. Please don’t rely on them.
+        </span>
+      </p>
       <header>
         <div className="brand">
           <svg aria-hidden="true" viewBox="0 0 40 40">
@@ -462,6 +492,12 @@ function Chat() {
                             <PriceCard key={j} offers={b.offers} />
                           ) : b.type === "shops" ? (
                             <ShopCard key={j} found={b.found} />
+                          ) : b.type === "booking" ? (
+                            <BookingCard
+                              key={j}
+                              first={b.times}
+                              ask={appointment}
+                            />
                           ) : b.type === "note" ? (
                             <div key={j} className="source note">
                               <b>{b.note.title}</b>

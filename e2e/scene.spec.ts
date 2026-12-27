@@ -150,3 +150,32 @@ for (const [half, group] of [
     await expect.poll(() => canvases(page).count()).toBeLessThanOrEqual(4);
     expect(errors).toEqual([]);
   });
+
+test("A view keeps moving when a slow page reports leaving and coming back at once", async ({
+  page,
+}) => {
+  // Browsers deliver both changes in one call, oldest first.
+  await page.addInitScript(() => {
+    const Real = window.IntersectionObserver;
+    window.IntersectionObserver = class extends Real {
+      constructor(
+        tell: IntersectionObserverCallback,
+        options?: IntersectionObserverInit,
+      ) {
+        super((entries, me) => {
+          const now = entries.at(-1)!;
+          const left = Object.create(now, {
+            isIntersecting: { value: !now.isIntersecting },
+          });
+          tell([left, now], me);
+        }, options);
+      }
+    };
+  });
+  await page.goto("./");
+  await send(page, "Where is the caliper?");
+  await expect(canvas(page)).toBeVisible();
+  await expect
+    .poll(async () => Number((await read(page)).phase))
+    .toBeGreaterThan(1);
+});

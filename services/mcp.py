@@ -13,7 +13,7 @@ from starlette.responses import JSONResponse
 from services.common import REVISION, TLS, authorized, trace
 
 
-def guarded(server, key, argument):
+def guarded(server, key, *arguments):
     """Admit only the one caller that holds this key, and only the expected calls."""
     transport = server.streamable_http_app()
 
@@ -43,7 +43,7 @@ def guarded(server, key, argument):
                 return await reject(400)
             if method == "tools/call":
                 args = body["params"]["arguments"]
-                if set(args) != {argument}:
+                if len(args) != 1 or not set(args) <= set(arguments):
                     return await reject(400)
             elif method in ("initialize", "notifications/initialized", "tools/list"):
                 trace(method, "received")

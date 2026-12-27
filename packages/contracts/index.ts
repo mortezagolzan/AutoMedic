@@ -1,5 +1,6 @@
 import { z } from "zod";
 import approved from "../../data/bulletin.json";
+import calendar from "../../data/calendar.json";
 import makes from "../../data/makes.json";
 import registry from "../../visualization/component-registry.json";
 
@@ -207,6 +208,73 @@ export const shops = z.strictObject({
     .startsWith("https://www.google.com/maps/search/?api=1&query="),
 });
 export type Shops = z.infer<typeof shops>;
+const shopId = z.string().regex(/^(?:node|way|relation)\/\d+$/);
+const zone = z.enum(Object.values(calendar.zones));
+const service = z.enum(calendar.services);
+const day = z.string().regex(/^(?:any|\d{4}-\d{2}-\d{2})$/);
+const visit = z.strictObject({
+  day,
+  shop: z.string().max(80).nullish(),
+  service: service.nullish(),
+});
+const instant = z.number().int().positive();
+/** Why a driver may visit a shop. */
+export const services = calendar.services;
+export const booking = z.strictObject({
+  id,
+  shop: shopId,
+  name: z.string().max(80),
+  city: z.string().max(60),
+  zone,
+  service,
+  starts: instant,
+  demo: z.literal(true),
+});
+export type Booking = z.infer<typeof booking>;
+export const times = z.strictObject({
+  city: cityName,
+  zone,
+  measuredFrom: z.enum(["centre", "driver"]),
+  garages: z
+    .array(
+      z.strictObject({
+        id: shopId,
+        name: z.string().max(80),
+        km: z.number().min(0).max(50),
+        times: z.array(instant),
+      }),
+    )
+    .min(1),
+  picked: shopId.optional(),
+  unlisted: z.string().max(80).optional(),
+  yours: z.array(booking),
+  day,
+  service: service.optional(),
+  demo: z.literal(true),
+});
+export type Times = z.infer<typeof times>;
+const action = z.enum(["confirm", "cancel"]);
+/** One step of a practice booking: exactly one of these is set. */
+export const outcome = z.strictObject({
+  fresh: z
+    .strictObject({
+      times: z.record(z.string(), z.array(instant)),
+      yours: z.array(booking),
+    })
+    .optional(),
+  review: z
+    .strictObject({ token: z.string(), action, booking, expires: instant })
+    .optional(),
+  receipt: z
+    .strictObject({
+      action,
+      booking,
+      demo: z.literal(true),
+    })
+    .optional(),
+  problem: z.enum(["taken", "expired", "limit", "unknown"]).optional(),
+});
+export type Outcome = z.infer<typeof outcome>;
 export const step = z.strictObject({
   name: z.string().max(60),
   ms: z.number().int().min(0),
@@ -224,6 +292,7 @@ export const finding = z
         missing: z.string().max(40).nullish(),
         prices: z.array(partName).max(3).default([]),
         shops: cityName.nullish(),
+        book: visit.nullish(),
         model: z.string(),
       })
       .optional(),
@@ -241,6 +310,7 @@ export const finding = z
     componentIds: z.array(z.string()),
     prices: z.array(partName).max(3).default([]),
     shops: cityName.nullish(),
+    book: visit.nullish(),
     steps: z.array(step).default([]),
     sources: z.array(evidence).max(1),
   })
@@ -270,6 +340,7 @@ export const block = z.discriminatedUnion("type", [
   z.strictObject({ type: z.literal("scene"), scene }),
   z.strictObject({ type: z.literal("offers"), offers: quotes }),
   z.strictObject({ type: z.literal("shops"), found: shops }),
+  z.strictObject({ type: z.literal("booking"), times }),
 ]);
 export const answer = z.strictObject({
   turnId: id,
