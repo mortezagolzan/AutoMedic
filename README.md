@@ -1,18 +1,81 @@
 # AutoMedic
 
-AutoMedic is a Canadian English car help chat. An AI model on Groq writes the replies, and official data supplies the facts. It gives general guidance for common car problems, shows eleven car systems in an interactive 3D view, lists Canadian recalls for most passenger makes and checks one US manufacturer bulletin for the Hyundai Elantra, then suggests a question to take to a technician.
+**A car help chat for Canadian drivers.** Describe what the car is doing, and AutoMedic explains the likely causes, shows the part in 3D, checks official recalls, compares prices, finds repair shops nearby and opens a booking calendar, all in one conversation.
 
-**[Open the live demo](https://mortezagolzan.github.io/AutoMedic/)**. The page is on GitHub Pages and talks to a free Render service that sleeps when idle, so the first reply can take a minute or more. The [Render address](https://automedic.onrender.com) shows the same chat. Try this message:
+**[Open the live demo](https://mortezagolzan.github.io/AutoMedic/)** · [How it works](#how-the-request-travels) · [Run it yourself](#optional-local-demo)
+
+![A driver types "I hear a grinding noise when I brake". AutoMedic explains the likely causes, then a 3D view zooms in from the car's wheel to the brake pads and the caliper.](docs/images/3d-brakes.gif)
+
+> **This is a portfolio demo.** Its advice can be wrong, its prices and booking times are invented, and no shop is ever contacted. The free server sleeps when idle, so the first reply can take a minute or more.
+
+## What it can do
+
+| Feature                                            | What the driver gets                                                                 |
+| -------------------------------------------------- | ------------------------------------------------------------------------------------ |
+| **Talks about the problem**                        | Likely causes in plain English, what to look at while parked and what to tell a shop |
+| **[Shows the part in 3D](#the-3d-view)**           | Eleven animated car systems to turn, zoom and take apart                             |
+| **[Warns about danger](#how-replies-are-written)** | A fixed safety warning first when the AI judges that driving could hurt someone      |
+| **Checks recalls**                                 | Official Transport Canada recalls for most passenger makes, from model year 2008     |
+| **[Compares part prices](#part-prices)**           | A table of made-up prices, with links to real stores                                 |
+| **[Finds repair shops](#repair-shops)**            | Real shops in 17 cities, closest first                                               |
+| **[Opens a booking calendar](#practice-bookings)** | Practice appointments that can be booked and cancelled                               |
+
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <b>Official recalls</b><br />
+      Every card links to its Transport Canada page.<br /><br />
+      <img src="docs/images/recalls.png" alt="Six Transport Canada recall cards for a 2019 Toyota RAV4, each with its number, system and date" />
+    </td>
+    <td width="50%" valign="top">
+      <b>Practice booking</b><br />
+      The AI picks the service from the problem described.<br /><br />
+      <img src="docs/images/booking.png" alt="A booking calendar for shops in Toronto with days, free times and the service already set to air conditioning" />
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <b>Part prices</b><br />
+      Demo prices, cheapest first, clearly marked as made up.<br /><br />
+      <img src="docs/images/prices.png" alt="A table of four demo prices for brake pads with quality and shipping, and links to RockAuto, PartSource and Amazon.ca" />
+    </td>
+    <td width="50%" valign="top">
+      <b>Shops nearby</b><br />
+      Sorted from the driver if they share their location.<br /><br />
+      <img src="docs/images/shops.png" alt="A list of six repair shops in Toronto with addresses, phone numbers and distances" />
+    </td>
+  </tr>
+</table>
+
+The pictures show the real app with replies written by the AI. Shop data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright). Recall data is licensed under the [Open Government Licence – Canada](https://open.canada.ca/en/open-government-licence-canada).
+
+### Try these messages
+
+- **I hear a grinding noise when I brake**
+- **What does a thermostat do?**
+- **Any recalls for my 2019 Toyota RAV4?**
+- **How much are brake pads for a 2017 Hyundai Elantra?**
+- **My air conditioning blows warm air. Can you book me at a shop in Toronto?**
+
+### Built with
+
+- **Page:** React, TypeScript, Vite, Three.js and Zod
+- **Services:** Python, FastAPI and LangGraph. Four agents talk over [A2A](https://a2a-protocol.org/) and reach their data through [MCP](https://modelcontextprotocol.io/) servers.
+- **AI:** `gpt-oss-120b` and `gpt-oss-20b` on Groq
+- **Hosting:** GitHub Pages, Render, and Cloudflare Workers with a D1 database, all on free plans
+- **Tests:** pytest and Playwright, run by GitHub Actions on every pull request
+
+## Recalls and bulletins
+
+A recall match is for the model and year only, so the answer links to the manufacturer’s own Canadian VIN check where one could be confirmed. AutoMedic never needs a VIN. When a name could mean two vehicles, the chat asks instead of guessing. [How recalls are imported](ingest/README.md)
+
+The chat also knows one US manufacturer bulletin. To see it, send this message and reply **2.0 L** when asked about the engine:
 
 > I’m parked. My 2017 Hyundai Elantra shakes at idle. Steady light, P0302.
 
-Reply **2.0 L** when asked about the engine. The answer should link [Hyundai 20-FL-001H, page 1](https://static.nhtsa.gov/odi/tsbs/2020/MC-10172218-0001.pdf#page=1) and flag Canadian applicability as unverified. A **1.6 L** reply should produce an evidence gap. Use **Reset chat** before discussing a different vehicle.
+The answer should link [Hyundai 20-FL-001H, page 1](https://static.nhtsa.gov/odi/tsbs/2020/MC-10172218-0001.pdf#page=1) and flag Canadian applicability as unverified. A **1.6 L** reply should produce an evidence gap. Use **New chat** before discussing a different vehicle.
 
 The [seed](data/bulletin.json) contains an original summary and a link. It covers certain US 2017 Elantra AD/ADA 2.0 L vehicles with P0300–P0304. A technician must confirm applicability and check for revisions. A code alone cannot establish a failed component or roadworthiness.
-
-Ask **Any recalls for my 2017 Hyundai Elantra?** to see its recalls from Transport Canada, from model year 2008. A match is for the model and year only, so the answer links to the manufacturer’s own Canadian VIN check where one could be confirmed. AutoMedic never needs a VIN. Other makes work too, such as **2022 Ford F-150 recalls?** When a name could mean two vehicles, the chat asks instead of guessing. [How recalls are imported](ingest/README.md)
-
-Say **I hear a grinding noise when I brake** or ask **What is a caliper?** to open a 3D view in the chat. Ask **How much are brake pads for a 2017 Elantra?** to compare demo prices.
 
 ## The 3D view
 
@@ -119,7 +182,7 @@ React + TypeScript → POST /v1/chat → Python coordinator (FastAPI + LangGraph
 - [Visualization](services/visualization.py) turns the part names chosen in the reply into one view, using `get_component_location` on its scene registry. It never sees the driver's words. [Parts](services/parts.py) works the same way with `find_part_offers`, and [Shops](services/shops.py) with `find_nearby_mechanics`. All three run at the same time, and if one is down the rest of the answer still arrives. To save memory, each agent shares [one process](services/helper.py) with its registry but keeps separate credentials.
 - **How this was answered** under each reply lists the agents and tools that ran, their result and time. It never repeats what the driver wrote.
 - Six Python services talk over loopback. Each pair uses its own credential. The browser holds the session bearer in memory, so reloading the page starts a new chat.
-- Sessions and tasks expire after 30 minutes without a completed turn. On Render they live in Cloudflare D1, so a chat continues after the service restarts, and **Reset chat** deletes them. Elsewhere they live in memory and a restart clears them.
+- Sessions and tasks expire after 30 minutes without a completed turn. On Render they live in Cloudflare D1, so a chat continues after the service restarts, and **New chat** deletes them. Elsewhere they live in memory and a restart clears them.
 - The [Render deployment](infra/render/README.md) serves the React build and all six services from one container. Only the coordinator is public. A small Cloudflare Worker accepts a fixed list of database operations, so Render holds no Cloudflare account token.
 - Real prices, real appointments and external outreach are not included.
 
