@@ -269,6 +269,70 @@ article li {
 .empty [role="status"]:not(:empty) {
   margin-bottom: 12px;
 }
+/* The server is starting, or has just started. */
+.server {
+  position: relative;
+  overflow: hidden;
+  margin-bottom: 10px;
+  padding: 14px 18px;
+  border: 1px solid var(--edge);
+  border-radius: 16px;
+  background: var(--raised);
+  font-size: 14px;
+  line-height: 1.5;
+  text-align: left;
+}
+.server [role="status"]:not(:empty) {
+  margin: 0;
+  text-align: left;
+}
+.server b,
+.server span,
+.server .urgent {
+  display: block;
+}
+.server b {
+  color: var(--ink);
+  font-weight: 600;
+}
+.server .urgent {
+  margin: 10px 0 0;
+  font-weight: 500;
+}
+.server.started {
+  border-color: var(--accent);
+  background: var(--chosen);
+}
+.server button {
+  min-height: 40px;
+  margin-top: 10px;
+  padding: 0 16px;
+  border: 1px solid var(--edge);
+  border-radius: 20px;
+  font-weight: 500;
+}
+.server p {
+  margin: 6px 0 0;
+  color: var(--accent);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.server i {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  height: 3px;
+  background: var(--accent);
+  transition: width 1s linear;
+}
+.server i.late {
+  animation: fade 1.2s ease-in-out infinite alternate;
+}
+@keyframes fade {
+  to {
+    opacity: 0.35;
+  }
+}
 @keyframes beat {
   50% {
     transform: scale(0.6);

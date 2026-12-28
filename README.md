@@ -6,7 +6,7 @@
 
 ![A driver types "I hear a grinding noise when I brake". AutoMedic explains the likely causes, then a 3D view zooms in from the car's wheel to the brake pads and the caliper.](docs/images/3d-brakes.gif)
 
-> **This is a portfolio demo.** Its advice can be wrong, its prices and booking times are invented, and no shop is ever contacted. The free server sleeps when idle, so the first reply can take a minute or more.
+> **This is a portfolio demo.** Its advice can be wrong, its prices and booking times are invented, and no shop is ever contacted. The free server sleeps when idle, so it may need a minute to start. The page tells you when the chat is ready.
 
 ## What it can do
 
