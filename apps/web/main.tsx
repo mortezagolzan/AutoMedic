@@ -12,6 +12,7 @@ import { BookingCard } from "./booking";
 import { findSpot, type Spot } from "./locate";
 import { PriceCard } from "./prices";
 import { ShopCard } from "./shops";
+import { awake, heardFrom, ready, USUAL, useServer } from "./wake";
 import "./style.css";
 
 const examples = [
@@ -22,44 +23,6 @@ const examples = [
 ];
 const base = import.meta.env.VITE_API_BASE_URL;
 const api = base === "/" ? window.location.origin : base?.replace(/\/$/, "");
-const starting = "Starting AutoMedic. This can take about a minute…";
-let warming: Promise<void> | undefined;
-// Browser extensions can block the readiness check. The chat must work without it.
-let unchecked = false;
-// Without a readiness check, the request itself may have to wait for a cold start.
-const patience = (ms: number) =>
-  AbortSignal.timeout(unchecked ? Math.max(ms, 100_000) : ms);
-function ready() {
-  if (unchecked) return Promise.resolve();
-  if (warming) return warming;
-  warming = (async () => {
-    const deadline = Date.now() + 100_000;
-    let refused = 0;
-    while (Date.now() < deadline) {
-      try {
-        const response = await fetch(api + "/health", {
-          // One stalled connection must not hold up the whole chat.
-          signal: AbortSignal.timeout(8000),
-          cache: "no-store",
-        });
-        refused = 0;
-        if (response.ok && (await response.json()).status === "ready") return;
-      } catch (error) {
-        // During a cold start the platform may serve HTML or close the connection.
-        // Repeated network errors mean the check is blocked, so send the message anyway.
-        if (error instanceof TypeError && ++refused === 2) {
-          unchecked = true;
-          return;
-        }
-      }
-      await new Promise((resolve) => setTimeout(resolve, 2000));
-    }
-    throw Error("Startup timed out");
-  })().finally(() => {
-    warming = undefined;
-  });
-  return warming;
-}
 // The checked text so far, then the full answer, which replaces it.
 async function readStream(response: Response, show: (text: string) => void) {
   const reader = response
@@ -152,6 +115,75 @@ const Status = ({ busy, text }: { busy: boolean; text: string }) => (
     {text}
   </div>
 );
+/** The host does not report progress, so this counts down the usual time. */
+function Countdown() {
+  const [since] = useState(Date.now);
+  const [passed, setPassed] = useState(0);
+  useEffect(() => {
+    // Browsers slow timers in a hidden tab, so read the clock each time.
+    const timer = setInterval(
+      () => setPassed(Math.floor((Date.now() - since) / 1000)),
+      250,
+    );
+    return () => clearInterval(timer);
+  }, []);
+  const left = USUAL - passed;
+  return (
+    <>
+      <p role="timer">
+        {left > 0
+          ? `Ready in about ${left} second${left === 1 ? "" : "s"}`
+          : "Almost ready. This is taking a little longer than usual…"}
+      </p>
+      <i
+        aria-hidden="true"
+        className={left > 0 ? "" : "late"}
+        style={{ width: Math.min(100, (100 * passed) / USUAL) + "%" }}
+      />
+    </>
+  );
+}
+/** Shown only while the server starts, just after that, or when it did not start. */
+function ServerCard({
+  phase,
+  justWoke,
+  check,
+  message,
+}: ReturnType<typeof useServer> & { message: string }) {
+  if (phase === "checking" || (phase === "ready" && !justWoke)) return null;
+  return (
+    <div className={phase === "ready" ? "server started" : "server"}>
+      <div role="status">
+        {phase === "waking" ? (
+          <>
+            <b>The server is starting. Please wait…</b>
+            <span>
+              This free demo sleeps when nobody uses it. You can type your
+              message now and send it when the chat is ready.
+            </span>
+          </>
+        ) : phase === "ready" ? (
+          <b>The chat is ready. You can send your message.</b>
+        ) : (
+          <>
+            <b>The server did not start.</b>
+            <span>Your message is still in the box. Please try again.</span>
+          </>
+        )}
+        {/* Nobody can judge the message until the server runs, so check it here. */}
+        {phase !== "ready" && urgent(message) && (
+          <strong className="urgent">{emergency}</strong>
+        )}
+      </div>
+      {phase === "waking" && <Countdown />}
+      {phase === "down" && (
+        <button type="button" onClick={() => void check()}>
+          Try again
+        </button>
+      )}
+    </div>
+  );
+}
 /** Dark by default. The choice is remembered in this browser. */
 function ThemeButton() {
   const root = document.documentElement;
@@ -218,21 +250,32 @@ function Chat() {
     if (matchMedia("(pointer: fine)").matches)
       input.current?.focus({ preventScroll: true });
   };
+  async function openChat() {
+    if (token.current) return;
+    const r = await fetch(api + "/v1/sessions", {
+      method: "POST",
+      signal: AbortSignal.timeout(20000),
+    });
+    if (!r.ok) throw Error();
+    token.current = (await r.json()).token;
+  }
+  const server = useServer(api);
+  const locked = server.phase === "waking" || server.phase === "down";
+  // A message sent in the first moment waits for the check. If the server turns out to be
+  // asleep, the message stays in the box and the driver sends it when the chat is ready.
+  const held = useRef(false);
+  function submit() {
+    if (locked) return;
+    if (server.phase === "ready" && awake()) return void send();
+    held.current = true;
+    void server.check();
+  }
   useEffect(() => {
-    if (!api) return;
-    const timer = setTimeout(() => setStatus((s) => s || starting), 1000);
-    void ready()
-      .then(
-        () => setStatus((s) => (s === starting ? "" : s)),
-        () =>
-          setStatus((s) =>
-            s === starting
-              ? "Service unavailable. Send a message to retry."
-              : s,
-          ),
-      )
-      .finally(() => clearTimeout(timer));
-  }, []);
+    if (server.phase === "checking") return;
+    const go = held.current && server.phase === "ready";
+    held.current = false;
+    if (go) void send();
+  }, [server.phase]);
   const retry = useRef<{ question: string; turnId: string } | null>(null);
   async function reset() {
     retry.current = null;
@@ -244,11 +287,11 @@ function Chat() {
     setStatus("");
     if (old)
       try {
-        await ready();
+        await ready(api!);
         const r = await fetch(api + "/v1/session", {
           method: "DELETE",
           headers: { Authorization: "Bearer " + old },
-          signal: patience(15000),
+          signal: AbortSignal.timeout(15000),
         });
         if (!r.ok && r.status !== 401) throw Error();
       } catch {
@@ -303,22 +346,8 @@ function Chat() {
     const typed = typing((writing) =>
       setHistory([...previous, { question, writing }]),
     );
-    const timer = setTimeout(() => {
-      // Nobody can judge the message while the service starts, so check it here.
-      setStatus(urgent(question) ? emergency : starting);
-    }, 1000);
     try {
-      await ready();
-      clearTimeout(timer);
-      setStatus("Thinking…");
-      if (!token.current) {
-        const r = await fetch(api + "/v1/sessions", {
-          method: "POST",
-          signal: patience(7000),
-        });
-        if (!r.ok) throw Error();
-        token.current = (await r.json()).token;
-      }
+      await openChat();
       const r = await fetch(api + "/v1/chat", {
         method: "POST",
         headers: {
@@ -332,8 +361,9 @@ function Chat() {
           locale: "en-CA",
           near: near.current,
         }),
-        signal: patience(45000),
+        signal: AbortSignal.timeout(45000),
       });
+      heardFrom(r.status < 500);
       if (!r.ok) {
         setStatus(
           urgent(question)
@@ -361,6 +391,7 @@ function Chat() {
       setHistory([...previous, { question, reply }]);
       setStatus("");
     } catch {
+      heardFrom(false);
       typed.stop();
       setHistory([...previous, { question }]);
       setStatus(
@@ -371,7 +402,6 @@ function Chat() {
       setDraft(question);
     } finally {
       typed.stop();
-      clearTimeout(timer);
       setBusy(false);
       refocus();
     }
@@ -385,7 +415,7 @@ function Chat() {
         Authorization: "Bearer " + token.current,
       },
       body: JSON.stringify(fields),
-      signal: patience(20000),
+      signal: AbortSignal.timeout(20000),
     });
     if (r.status === 401) throw Error("expired");
     // 409 explains why the step was refused.
@@ -623,10 +653,11 @@ function Chat() {
                   <Icon name="down" />
                 </button>
               )}
+              <ServerCard {...server} message={draft} />
               <form
                 onSubmit={(e) => {
                   e.preventDefault();
-                  void send();
+                  submit();
                 }}
               >
                 <textarea
@@ -644,7 +675,7 @@ function Chat() {
                       !e.nativeEvent.isComposing
                     ) {
                       e.preventDefault();
-                      void send();
+                      submit();
                     }
                   }}
                 />
@@ -652,7 +683,7 @@ function Chat() {
                   type="submit"
                   className="send"
                   aria-label="Send message"
-                  disabled={busy || !draft.trim()}
+                  disabled={busy || locked || !draft.trim()}
                 >
                   <Icon name="up" />
                 </button>

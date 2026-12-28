@@ -49,31 +49,114 @@ test("Chat, follow-up, source, reset and urgent interruption", async ({
   await expect(source).toHaveCount(0);
 });
 
-test("Wake once on demand and show safety guidance before the service responds", async ({
+const starting = /The server is starting/;
+const chatReady = /The chat is ready/;
+
+// The live page and its server are on different sites. While the server starts, the host
+// answers with a page of its own that the browser does not let AutoMedic read.
+for (const [name, headers] of [
+  ["readable", { "Access-Control-Allow-Origin": "*" }],
+  ["unreadable", {}],
+] as const)
+  test(`Sending waits until the server has started (${name} answers)`, async ({
+    page,
+  }, info) => {
+    let asleep = true;
+    const sent: string[] = [];
+    page.on("request", (r) => {
+      if (r.url().includes("/v1/")) sent.push(r.url());
+    });
+    await page.route("**/health", (route) =>
+      asleep
+        ? route.fulfill({
+            status: 503,
+            contentType: "text/html",
+            headers,
+            body: "Starting",
+          })
+        : route.continue(),
+    );
+    await page.goto("./");
+    const input = page.getByRole("textbox", { name: "Message" });
+    const button = page.getByRole("button", { name: "Send message" });
+    await expect(page.getByText(starting)).toBeVisible();
+    // The driver can write, but nothing leaves the box and nothing says "Thinking".
+    await input.fill(cases[1].turns[0]);
+    await input.press("Enter");
+    await expect(button).toBeDisabled();
+    await page.waitForTimeout(5000);
+    await expect(page.getByText(starting)).toBeVisible();
+    await expect(page.getByText("Thinking…")).toHaveCount(0);
+    await expect(input).toHaveValue(cases[1].turns[0]);
+    expect(sent).toEqual([]);
+    await page.screenshot({
+      path: "review/starting-" + info.project.name + ".png",
+    });
+    // Danger can't wait for the server.
+    await input.fill(cases[3].turns[0]);
+    await expect(page.getByText(/Avoid further driving/)).toBeVisible();
+    await input.fill(cases[1].turns[0]);
+    asleep = false;
+    await expect(page.getByText(chatReady)).toBeVisible({ timeout: 15000 });
+    await page.screenshot({
+      path: "review/started-" + info.project.name + ".png",
+    });
+    await button.click();
+    await expect(page.getByText(/What engine size/)).toBeVisible();
+    await expect(page.getByText(chatReady)).toHaveCount(0, { timeout: 10000 });
+  });
+
+test("Check the server again when the driver comes back to an old tab", async ({
   page,
 }) => {
-  let calls = 0;
-  await page.route("**/health", async (route) => {
-    if (++calls <= 3)
-      return route.fulfill({
-        status: 200,
-        contentType: "text/html",
-        headers: { "Access-Control-Allow-Origin": "*" },
-        body: "Starting",
-      });
-    await route.continue();
-  });
+  await page.clock.install();
+  let asleep = false;
+  await page.route("**/health", (route) =>
+    asleep ? route.fulfill({ status: 503, body: "" }) : route.continue(),
+  );
   await page.goto("./");
-  await expect(page.getByRole("status")).toContainText("Starting AutoMedic");
   const input = page.getByRole("textbox", { name: "Message" });
-  await input.fill(cases[3].turns[0]);
+  await input.fill(cases[1].turns[0]);
   await input.press("Enter");
-  // The service has not answered yet.
-  await expect(page.getByRole("status")).toContainText("Avoid further driving");
-  await expect(page.getByText("Immediate safety")).toBeVisible({
-    timeout: 15000,
-  });
-  expect(calls).toBeGreaterThan(3);
+  await expect(page.getByText(/What engine size/)).toBeVisible();
+  asleep = true;
+  await page.clock.fastForward("20:00");
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await expect(page.getByText(starting)).toBeVisible();
+  asleep = false;
+  await expect(page.getByText(chatReady)).toBeVisible({ timeout: 15000 });
+  await input.fill(cases[1].turns[1]);
+  await input.press("Enter");
+  await expect(page.getByRole("link", { name: /20-FL-001H/ })).toBeVisible();
+});
+
+test("Offer another try when the server does not start", async ({ page }) => {
+  await page.clock.install();
+  let asleep = true;
+  await page.route("**/health", (route) =>
+    asleep ? route.fulfill({ status: 503, body: "" }) : route.continue(),
+  );
+  await page.goto("./");
+  await expect(page.getByText(starting)).toBeVisible();
+  // The driver sees how long it usually takes. The countdown never sticks at zero.
+  const timer = page.getByRole("timer");
+  const left = async () => Number((await timer.innerText()).match(/\d+/)?.[0]);
+  const first = await left();
+  expect(first).toBeGreaterThan(30);
+  await page.clock.fastForward("00:20");
+  await expect.poll(left).toBeLessThanOrEqual(first - 20);
+  await page.clock.fastForward("01:20");
+  await expect(timer).toContainText("longer than usual");
+  await page.clock.fastForward("04:00");
+  const again = page.getByRole("button", { name: "Try again" });
+  await expect(again).toBeVisible({ timeout: 15000 });
+  asleep = false;
+  await again.click();
+  await expect(again).toHaveCount(0);
+  await page.getByRole("textbox", { name: "Message" }).fill("Hello");
+  await expect(
+    page.getByRole("button", { name: "Send message" }),
+  ).toBeEnabled();
 });
 
 test("Recover when a readiness request stalls", async ({ page }) => {
@@ -85,11 +168,10 @@ test("Recover when a readiness request stalls", async ({ page }) => {
   await page.goto("./");
   const input = page.getByRole("textbox", { name: "Message" });
   await input.fill(cases[1].turns[0]);
+  await expect(page.getByText(starting)).toBeVisible();
+  await expect(page.getByText(chatReady)).toBeVisible({ timeout: 20000 });
   await input.press("Enter");
-  await expect(page.getByRole("status")).toContainText("Starting AutoMedic");
-  await expect(page.getByText(/What engine size/)).toBeVisible({
-    timeout: 20000,
-  });
+  await expect(page.getByText(/What engine size/)).toBeVisible();
 });
 
 test("Chat when an extension blocks the readiness check", async ({ page }) => {
